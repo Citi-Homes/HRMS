@@ -3424,5 +3424,99 @@ document.addEventListener("change", async (event) => {
   }
 })();
 </script>
+<style>
+.employee-category-filters{display:flex;flex-wrap:wrap;gap:8px;width:100%;align-items:center}
+.employee-category-filters .pill{white-space:normal}
+.employee-category-select{min-width:220px}
+.employee-category-summary{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+</style>
+<script>
+(function () {
+  const categories = ["Internal Staff", "Team Members (Factory Workers)"];
+  state.employeeCategoryFilter = "All";
+  if (!columns.employees.includes("employee_category")) columns.employees.splice(2, 0, "employee_category");
+
+  const baseFieldControl = fieldControl;
+  fieldControl = function (column, value, editable = canEdit()) {
+    if (column !== "employee_category") return baseFieldControl(column, value, editable);
+    if (!editable) return `<span class="readonly-cell">${escapeHtml(value || "Not assigned")}</span>`;
+    return `<select class="employee-category-select" data-field="employee_category" aria-label="Employee category"><option value="">Not assigned</option>${categories.map((category) => `<option value="${category}" ${category === value ? "selected" : ""}>${category}</option>`).join("")}</select>`;
+  };
+
+  const baseFilteredRows = filteredRows;
+  filteredRows = function (page) {
+    const rows = baseFilteredRows(page);
+    if (page.table !== "employees" || state.employeeCategoryFilter === "All") return rows;
+    return rows.filter((row) => (row.employee_category || "") === state.employeeCategoryFilter);
+  };
+
+  const baseRowFromElement = rowFromElement;
+  rowFromElement = function (element) {
+    const row = baseRowFromElement(element);
+    const category = element.querySelector('[data-field="employee_category"]');
+    if (category && !category.disabled) row.employee_category = category.value || null;
+    return row;
+  };
+
+  const baseRenderForm = renderForm;
+  renderForm = function (page) {
+    baseRenderForm(page);
+    if (page.table !== "employees") return;
+    const panel = $("#addRecordPanel");
+    panel.hidden = !canEditTable("employees");
+    if (panel.hidden) return;
+    panel.querySelector("summary").textContent = "Add employee";
+    const category = $("#recordForm").querySelector('[data-field="employee_category"]');
+    if (category) {
+      category.required = true;
+      category.value = categories.includes(state.employeeCategoryFilter) ? state.employeeCategoryFilter : "";
+    }
+  };
+
+  const baseRenderTablePage = renderTablePage;
+  renderTablePage = function (page) {
+    baseRenderTablePage(page);
+    if (page.table !== "employees") return;
+    const matching = baseFilteredRows(page);
+    const groups = [{value:"All",label:"All Employees"}, ...categories.map((value) => ({value,label:value})), {value:"",label:"Not assigned"}];
+    $("#pageTools").insertAdjacentHTML("afterbegin", `<div id="employeeCategoryFilters" class="employee-category-filters" role="group" aria-label="Employee category filter">${groups.map(({value,label}) => {
+      const count = value === "All" ? matching.length : matching.filter((row) => (row.employee_category || "") === value).length;
+      return `<button type="button" class="pill ${state.employeeCategoryFilter === value ? "active" : ""}" data-employee-category="${value}" aria-pressed="${state.employeeCategoryFilter === value}">${label} (${count})</button>`;
+    }).join("")}</div>`);
+    $("#summaryCards").className = "summary-grid employee-category-summary";
+    $("#summaryCards").innerHTML = categories.map((category) => metric(category, matching.filter((row) => row.employee_category === category).length)).join("") +
+      metric("Not assigned", matching.filter((row) => !row.employee_category).length) + metric("Current View", filteredRows(page).length);
+    const exportButton = $("#pageTools").querySelector('[data-export="employees"]');
+    if (exportButton) exportButton.textContent = "Export Current View";
+  };
+
+  const baseExportTableCsv = exportTableCsv;
+  exportTableCsv = function (table) {
+    if (table !== "employees") return baseExportTableCsv(table);
+    const page = pages.find((item) => item.table === "employees");
+    const rows = filteredRows(page);
+    if (!rows.length) throw new Error("No employees in the current view to export.");
+    const csvValue = (value) => '"' + String(value ?? "").replaceAll('"', '""') + '"';
+    const data = [["Sr. No", ...columns.employees.map(titleize)], ...rows.map((row, index) => [index + 1, ...columns.employees.map((column) => row[column] ?? "")])];
+    const csv = data.map((row) => row.map(csvValue).join(",")).join("\r\n");
+    const href = URL.createObjectURL(new Blob(["\uFEFF" + csv], {type:"text/csv;charset=utf-8"}));
+    const link = document.createElement("a");
+    const categoryName = state.employeeCategoryFilter === "All" ? "all" : state.employeeCategoryFilter || "not-assigned";
+    link.href = href;
+    link.download = "employee-master-" + categoryName.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + new Date().toISOString().slice(0,10) + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  };
+
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-employee-category]");
+    if (!button || state.page !== "employees") return;
+    state.employeeCategoryFilter = button.dataset.employeeCategory;
+    renderTablePage(pages.find((page) => page.table === "employees"));
+  });
+})();
+</script>
 </body>
 </html>
