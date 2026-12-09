@@ -3331,5 +3331,98 @@ document.addEventListener("change", async (event) => {
   };
 })();
 </script>
+<script>
+(function () {
+  if (!client) return;
+  const loginForm = $("#loginForm");
+  $("#loginMessage").insertAdjacentHTML("beforebegin", `<button id="forgotPasswordButton" type="button" class="ghost-button">Forgot password?</button>`);
+  loginForm.insertAdjacentHTML("afterend", `<form id="passwordRecoveryForm" class="login-form" hidden>
+    <h2>Reset your password</h2>
+    <label>New password<input id="recoveryPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required></label>
+    <label>Confirm new password<input id="recoveryPasswordConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Re-enter your new password" required></label>
+    <button id="saveRecoveryPassword" type="submit" disabled>Save new password</button>
+    <p id="passwordRecoveryMessage" class="form-message" role="status">Checking reset link...</p>
+    <button id="returnToLoginButton" type="button" class="ghost-button">Return to login</button>
+  </form>`);
+
+  function setupPasswordRecovery() {
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const query = new URLSearchParams(window.location.search);
+    const recoveryLaunch = hash.get("type") === "recovery" || query.get("type") === "recovery" || hash.has("access_token") || query.has("code") || hash.has("error") || query.has("error");
+    const form = $("#passwordRecoveryForm");
+    const submit = $("#saveRecoveryPassword");
+    const message = $("#passwordRecoveryMessage");
+    let recoveryReady = false;
+    let recoveryCompleted = false;
+    const linkError = hash.get("error_description") || query.get("error_description");
+    function showRecovery(session, error) {
+      if (recoveryCompleted) return;
+      state.session = null;
+      $("#appView").hidden = true;
+      $("#loginView").hidden = false;
+      loginForm.hidden = true;
+      form.hidden = false;
+      recoveryReady = Boolean(session) && !error && !linkError;
+      submit.disabled = !recoveryReady;
+      message.textContent = recoveryReady ? "Choose a new password for your HRMS account." : (error || linkError || "This reset link is invalid or has expired. Request a fresh link and open the newest email.");
+    }
+    client.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") window.setTimeout(() => showRecovery(session), 0);
+    });
+    $("#forgotPasswordButton").addEventListener("click", async () => {
+      const emailInput = $("#username");
+      if (!emailInput.value.trim() || !emailInput.reportValidity()) {
+        $("#loginMessage").textContent = "Enter your registered email address first.";
+        return;
+      }
+      const button = $("#forgotPasswordButton");
+      button.disabled = true;
+      $("#loginMessage").textContent = "Sending password-reset email...";
+      try {
+        const { error } = await client.auth.resetPasswordForEmail(emailInput.value.trim(), { redirectTo: window.location.origin + window.location.pathname });
+        if (error) throw error;
+        $("#loginMessage").textContent = "Check your inbox and junk folder. Open the newest reset email once to choose a new password.";
+      } catch (error) {
+        $("#loginMessage").textContent = error.message || "Could not send the reset email. Please try again.";
+      } finally {
+        button.disabled = false;
+      }
+    });
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!recoveryReady || submit.disabled || !form.reportValidity()) return;
+      const password = $("#recoveryPassword").value;
+      if (password !== $("#recoveryPasswordConfirm").value) { message.textContent = "The passwords do not match."; return; }
+      submit.disabled = true;
+      message.textContent = "Saving your new password...";
+      let passwordSaved = false;
+      try {
+        const { error } = await client.auth.updateUser({ password });
+        if (error) throw error;
+        passwordSaved = true;
+        recoveryCompleted = true;
+        recoveryReady = false;
+        form.reset();
+        message.textContent = "Password updated. Returning to login...";
+        await client.auth.signOut({ scope: "local" });
+        window.location.replace(window.location.origin + window.location.pathname);
+      } catch (error) {
+        message.textContent = passwordSaved ? "Your password was updated. Return to login and use your new password." : (error.message || "Could not update your password. Please request a fresh reset link.");
+        submit.disabled = !recoveryReady;
+      }
+    });
+    $("#returnToLoginButton").addEventListener("click", async () => {
+      recoveryCompleted = true;
+      await client.auth.signOut({ scope: "local" });
+      window.location.replace(window.location.origin + window.location.pathname);
+    });
+    return { recoveryLaunch, showRecovery };
+  }
+  const recovery = setupPasswordRecovery();
+  if (recovery.recoveryLaunch || window.__chPasswordRecoveryLaunch) {
+    client.auth.getSession().then(({ data, error }) => recovery.showRecovery(data.session, error?.message));
+  }
+})();
+</script>
 </body>
 </html>
