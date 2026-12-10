@@ -4140,5 +4140,307 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
   },{capture:true});
 })();
 </script>
+
+<style>
+.pa-tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.pa-tabs button,.pa-hub button{width:auto!important;min-height:42px!important;height:auto!important;aspect-ratio:auto!important;border-radius:12px!important;padding:10px 15px!important;font:700 13px Quicksand,sans-serif}
+.pa-tabs button[aria-selected=true]{background:#4c583e!important;color:white!important}
+.pa-hub{display:grid;gap:18px}.pa-hub h3,.pa-hub h4{margin:0 0 8px}
+.pa-card{padding:20px;border-radius:18px;background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.8)}
+.pa-row{display:flex;gap:12px;align-items:end;flex-wrap:wrap}.pa-row label{display:grid;gap:6px;font-size:13px;font-weight:700}
+.pa-hub input,.pa-hub select{min-height:42px;border-radius:10px;padding:8px;border:1px solid #aaa999;background:#ffffffe0;color:#30312d}
+.pa-hub .pa-primary{background:#4c583e!important;color:white!important;border:1px solid #4c583e}
+.pa-hub button:disabled{opacity:.5;cursor:not-allowed}
+.pa-hub .pa-note{font-size:13px;line-height:1.5;color:#5e5d52}
+.pa-hub .pa-alert{padding:12px;border-left:3px solid #a78b43;background:#fcf4d7;border-radius:8px;font-size:13px}
+.pa-hub .pa-scroll{overflow:auto}.pa-hub table{min-width:1000px;width:100%;border-collapse:collapse}
+.pa-hub th,.pa-hub td{padding:12px;text-align:left;border-bottom:1px solid #797b6528;font-size:12px}
+.pa-hub th{font-size:11px;text-transform:uppercase;background:#ffffff60}
+.pa-hub .pa-stats{display:flex;gap:24px;flex-wrap:wrap}.pa-stats strong{font-size:24px;display:block}
+.pa-hub .pa-secondary{background:#ffffffb0!important;color:#3c4234!important;border:1px solid #a5ab96}
+.pa-hub #paMessage{white-space:pre-line}
+.pa-hub .pa-calendar-list{margin-top:14px;display:grid;gap:8px}
+.pa-hub .pa-calendar-item{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:10px;background:#ffffff80;border-radius:10px}
+@media(max-width:640px){.pa-card{padding:14px}.pa-row label,.pa-row button{flex:1 1 100%}.pa-hub input{width:100%}}
+</style>
+<script>
+(function () {
+  let tab = "salary";
+  let calendar = [];
+  let entries = [];
+  let sourceName = "";
+  let dirty = false;
+  let busy = false;
+  let requestNumber = 0;
+  const nowParts = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Dubai",year:"numeric",month:"2-digit"}).formatToParts(new Date());
+  let month = nowParts.find((p) => p.type==="year").value + "-" + nowParts.find((p) => p.type==="month").value;
+  const headers = ["Employee ID","Employee Name","Date","Punch In","Punch Out","Out Date","Status","Remarks"];
+  const workers = () => (state.rows.employees || []).filter((e) => e.employee_category==="Team Members (Factory Workers)" && rowVisibleByHierarchy("employees",e));
+  const allowed = () => canViewPage(pages.find((p) => p.key==="payroll"));
+  const esc = (v) => escapeHtml(String(v ?? ""));
+  const hours = (minutes) => (minutes/60).toFixed(2);
+  const daysInMonth = (m) => new Date(Date.UTC(Number(m.slice(0,4)),Number(m.slice(5,7)),0)).getUTCDate();
+  const dayDate = (m,d) => m+"-"+String(d).padStart(2,"0");
+  const covers = (kind,date) => calendar.some((c) => c.is_active && c.kind===kind && c.start_date<=date && c.end_date>=date);
+  function normaliseDate(value) {
+    if (typeof value==="number") {
+      const d=XLSX.SSF.parse_date_code(value);
+      return d ? String(d.y).padStart(4,"0")+"-"+String(d.m).padStart(2,"0")+"-"+String(d.d).padStart(2,"0") : "";
+    }
+    const text=String(value ?? "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return "";
+    const parsed=new Date(text+"T00:00:00Z");
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10)===text ? text : "";
+  }
+  function normaliseTime(value) {
+    if (value==="" || value==null) return "";
+    if (typeof value==="number" && value>=0 && value<1) {
+      const minutes=Math.round(value*1440);
+      return minutes<1440 ? String(Math.floor(minutes/60)).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0") : "";
+    }
+    const match=String(value).trim().match(/^(\d{1,2}):(\d{2})(?::00)?\s*(AM|PM)?$/i);
+    if (!match) return "";
+    let h=Number(match[1]),m=Number(match[2]);
+    if (match[3]) {if(h<1||h>12)return "";h=h%12+(match[3].toUpperCase()==="PM"?12:0);}
+    return h<24 && m<60 ? String(h).padStart(2,"0")+":"+String(m).padStart(2,"0") : "";
+  }
+  function calculate(entry) {
+    const result={normal:0,day:0,night:0,rest:0,holiday:0,worked:0,notes:[]};
+    if (!entry.punch_in || !entry.punch_out) return result;
+    const salary=(state.payrollAttendanceSalaries || []).filter((s)=>String(s.employee_id)===String(entry.worker_id) && s.effective_from<=entry.date).sort((a,b)=>b.effective_from.localeCompare(a.effective_from))[0];
+    if (!salary) result.notes.push("No effective salary");
+    const eligible=Boolean(salary?.overtime_eligible);
+    const ramadan=covers("Ramadan",entry.date);
+    const cap=ramadan?360:480;
+    if (ramadan) result.notes.push("Ramadan no-break arrangement requires review");
+    let used=0,potential=0;
+    const start=Date.parse(entry.date+"T"+entry.punch_in+":00Z");
+    const end=Date.parse(entry.out_date+"T"+entry.punch_out+":00Z");
+    for(let t=start;t<end;t+=60000) {
+      const stamp=new Date(t),date=stamp.toISOString().slice(0,10),minute=stamp.getUTCHours()*60+stamp.getUTCMinutes();
+      if (!covers("Ramadan",date) && minute>=780 && minute<840) continue;
+      result.worked++;
+      const holiday=covers("Public Holiday",date),rest=stamp.getUTCDay()===0;
+      if (holiday || rest) {
+        potential++;
+        result[holiday?"holiday":"rest"]++;
+      } else if(used<cap) {used++;result.normal++;}
+      else {
+        potential++;
+        if(eligible) result[minute>=1320||minute<240?"night":"day"]++;
+      }
+    }
+    if(potential && !eligible) result.notes.push("Extra work recorded: review overtime eligibility");
+    if((result.day+result.night)>120) result.notes.push("Over 2 hours ordinary overtime: review");
+    if(entry.punch_in<"08:00") result.notes.push("Early punch: confirm authorised work");
+    if(entry.out_date!==entry.date) result.notes.push("Overnight work: review shift and date allocation");
+    if((result.rest+result.holiday)>0 && !entry.compensation) result.notes.push("Choose payment or substitute day off");
+    return result;
+  }
+  function message(text,error=false) {
+    const node=$("#paMessage");
+    if(node){node.textContent=text;node.style.color=error?"#9b3029":"#455238";}
+  }
+  function updateReview() {
+    if(!$("#paRows"))return;
+    const totals={worked:0,day:0,night:0,rest:0,holiday:0},notes=[];
+    $("#paRows").innerHTML=entries.map((entry,index)=>{
+      const calc=calculate(entry);
+      Object.keys(totals).forEach(k=>totals[k]+=calc[k]);
+      calc.notes.forEach(n=>notes.push(n));
+      const special=(calc.rest+calc.holiday)>0;
+      return "<tr><td>"+esc(entry.employee_code)+"<br>"+esc(entry.name)+"</td><td>"+esc(entry.date)+"</td><td>"+esc(entry.punch_in||entry.status)+"<br>"+esc(entry.punch_out)+"</td><td>"+hours(calc.worked)+"</td><td>"+hours(calc.day)+"</td><td>"+hours(calc.night)+"</td><td>"+hours(calc.rest)+"</td><td>"+hours(calc.holiday)+"</td><td>"+(special?'<select '+(busy?"disabled ":"")+'aria-label="Compensation for '+esc(entry.employee_code+" "+entry.date)+'" data-pa-comp="'+index+'"><option value="">Select treatment</option><option value="Payment" '+(entry.compensation==="Payment"?"selected":"")+'>Extra payment</option><option value="Substitute Day Off" '+(entry.compensation==="Substitute Day Off"?"selected":"")+'>Substitute day off</option></select>':"—")+"</td><td>"+esc(calc.notes.join("; ")||"Ready for review")+"</td></tr>";
+    }).join("") || '<tr><td colspan="10">Download the template, enter attendance from the register, then upload it here.</td></tr>';
+    $("#paStats").innerHTML="<span><strong>"+entries.length+"</strong>Attendance rows</span><span><strong>"+hours(totals.worked)+"</strong>Worked hours</span><span><strong>"+hours(totals.day+totals.night)+"</strong>Potential ordinary / night OT</span><span><strong>"+notes.length+"</strong>Review notes</span>";
+    $("#paSave").disabled=busy || !entries.length || !dirty;
+    $("#paSource").textContent=sourceName ? "Source: "+sourceName+(dirty?" · Unsaved changes":" · Saved draft") : "Blank rows are skipped; they are never treated as absence.";
+  }
+  function drawCalendar() {
+    $("#paCalendarList").innerHTML=calendar.filter(c=>c.is_active).map(c=>'<div class="pa-calendar-item"><span><strong>'+esc(c.name)+'</strong> · '+esc(c.kind)+'<br>'+esc(c.start_date)+' to '+esc(c.end_date)+'</span><button type="button" class="pa-secondary" data-pa-remove="'+esc(c.id)+'">Remove</button></div>').join("") || '<p class="pa-note">No Ramadan or public-holiday dates configured.</p>';
+  }
+  async function loadBatch() {
+    const number=++requestNumber,selected=month;
+    busy=true;updateReview();
+    try{
+      const {data,error}=await client.from("factory_attendance_batches").select("*").eq("month_start",selected+"-01").order("created_at",{ascending:false}).limit(1).maybeSingle();
+      if(error)throw error;
+      if(number!==requestNumber||selected!==month)return;
+      entries=data?.entries || [];sourceName=data?.source_name || "";dirty=false;
+      message(entries.length?"Latest saved attendance draft loaded.":"No attendance saved for this month.");
+    }catch(error){if(number===requestNumber)message("Could not load attendance: "+error.message,true);}
+    finally{if(number===requestNumber){busy=false;updateReview();}}
+  }
+  const baseEnsurePageData=ensurePageData;
+  ensurePageData=async function(page,options={}) {
+    await baseEnsurePageData(page,options);
+    if(page.key!=="payroll"||!allowed())return;
+    const results=await Promise.all([
+      client.from("factory_payroll_calendar").select("*").order("start_date",{ascending:true}),
+      client.from("employee_salary_master").select("*")
+    ]);
+    if(results[0].error||results[1].error)throw new Error("Could not load payroll calendar or salaries.");
+    calendar=results[0].data || [];
+    state.payrollAttendanceSalaries=results[1].data || [];
+  };
+  function renderAttendance() {
+    $("#dashboard").innerHTML='<div id="paTabsHost"></div><div class="pa-hub"><header><h3>Monthly Payroll · Attendance</h3><p class="pa-note">Factory workers only · Enter register punches in Excel, upload, review and save attendance.</p></header><section class="pa-card"><div class="pa-row"><label>Attendance month<input id="paMonth" type="month" value="'+month+'"></label><button type="button" class="pa-primary" id="paDownload">Download Attendance Excel</button><label>Upload completed Excel<input id="paFile" type="file" accept=".xlsx"></label><button type="button" class="pa-secondary" id="paCalendarToggle" aria-expanded="false">Manage Calendar</button></div><p class="pa-note">Normal: 08:00–17:00 · Break: 13:00–14:00 · Weekly off: Sunday. Ramadan: 08:00–14:00, no break configured, full regular salary retained.</p><p class="pa-alert">Attendance and overtime hours remain drafts. The Ramadan no-break arrangement needs review before payroll approval. Salary totals, payroll approval and payment outputs are not enabled in this step.</p><p id="paMessage" role="status" aria-live="polite"></p></section><section class="pa-card" id="paCalendar" hidden><h4>Ramadan &amp; Public Holiday Calendar</h4><form id="paCalendarForm" class="pa-row"><label>Type<select name="kind"><option>Ramadan</option><option>Public Holiday</option></select></label><label>Name<input name="name" required maxlength="100" placeholder="Holiday or Ramadan period"></label><label>From<input name="start_date" type="date" required></label><label>To<input name="end_date" type="date" required></label><button class="pa-primary" type="submit">Save Calendar Dates</button></form><p class="pa-note">Select confirmed dates manually. Ramadan automatically uses 08:00–14:00. Public-holiday and Sunday premiums are not stacked for the same minutes.</p><div id="paCalendarList" class="pa-calendar-list"></div><p id="paCalendarMessage" role="status"></p></section><section class="pa-card"><div id="paStats" class="pa-stats"></div></section><section class="pa-card"><div class="pa-row"><div><h4>Attendance &amp; Overtime Review</h4><p id="paSource" class="pa-note"></p></div><button type="button" id="paSave" class="pa-primary" disabled>Save Attendance Draft</button></div><div class="pa-scroll"><table><thead><tr><th>Worker</th><th>Date</th><th>Punch in / out</th><th>Worked hrs</th><th>Day OT hrs</th><th>Night OT hrs</th><th>Sunday hrs</th><th>Holiday hrs</th><th>Compensation</th><th>Review notes</th></tr></thead><tbody id="paRows"></tbody></table></div><p class="pa-note">Overtime hours use the salary and eligibility effective on the work date. Break overlap is excluded outside Ramadan. Hours are calculated to the minute and displayed in decimal hours. Recorded exceptions require review; hours are not silently discarded.</p></section></div>';
+    drawTabs();drawCalendar();updateReview();loadBatch();
+  }
+  function drawTabs() {
+    let host=$("#paTabsHost");
+    if(!host){host=document.createElement("div");host.id="paTabsHost";$("#dashboard").prepend(host);}
+    host.className="pa-tabs";
+    host.setAttribute("role","group");host.setAttribute("aria-label","Payroll section");
+    host.innerHTML='<button type="button" data-pa-tab="salary" aria-selected="'+(tab==="salary")+'">Salary Master</button><button type="button" data-pa-tab="attendance" aria-selected="'+(tab==="attendance")+'">Monthly Payroll</button>';
+  }
+  const baseRenderTablePage=renderTablePage;
+  renderTablePage=function(page) {
+    baseRenderTablePage(page);
+    if(page.key!=="payroll"||!allowed())return;
+    if(tab==="attendance")renderAttendance();else drawTabs();
+  };
+  function downloadTemplate() {
+    if(!workers().length)throw new Error("No factory workers available.");
+    if(!window.XLSX)throw new Error("Excel tools are unavailable. Refresh and try again.");
+    const rows=[headers];
+    workers().forEach(worker=>{
+      for(let d=1;d<=daysInMonth(month);d++){
+        const date=dayDate(month,d);
+        rows.push([String(worker.employee_id || ""),worker.name || "",date,"","","","",""]);
+      }
+    });
+    const wb=XLSX.utils.book_new();
+    const sheet=XLSX.utils.aoa_to_sheet(rows);
+    sheet["!cols"]=[{wch:18},{wch:28},{wch:14},{wch:12},{wch:12},{wch:14},{wch:18},{wch:35}];
+    XLSX.utils.book_append_sheet(wb,sheet,"Attendance");
+    const instructions=[
+      ["Factory Attendance Instructions"],["Month",month],
+      ["Entry","One row per worker per date. Copy punches from the hard-copy register."],
+      ["Dates","Use YYYY-MM-DD. Times: HH:MM in 24-hour format."],
+      ["Out Date","Leave blank for same-day work. Enter the next date for overnight work."],
+      ["Status","Present, Absent, Paid Leave, Unpaid Leave, Weekly Off, Public Holiday."],
+      ["Blank rows","Ignored, never treated as absence. Use Absent explicitly."],
+      ["Normal schedule","08:00–17:00. Fixed break 13:00–14:00. Sunday weekly off."],
+      ["Ramadan","08:00–14:00 based on dates selected in HRMS calendar; no-break arrangement requires review."],
+      ["Overtime","Calculated after upload using effective salary eligibility. All hours require review."],
+      ["Sunday / holiday","Choose extra payment or substitute day off in HRMS after upload."],
+      ["Privacy","Salary amounts are not included in this workbook."]
+    ];
+    const guide=XLSX.utils.aoa_to_sheet(instructions);guide["!cols"]=[{wch:22},{wch:105}];
+    XLSX.utils.book_append_sheet(wb,guide,"Instructions");
+    XLSX.writeFile(wb,"Factory-Attendance-"+month+".xlsx");
+  }
+  async function importFile(file) {
+    if(!file)return;
+    if(busy)throw new Error("Please wait for the current action to finish.");
+    if(file.size>5*1024*1024)throw new Error("Choose an Excel file smaller than 5 MB.");
+    if(!/\.xlsx$/i.test(file.name))throw new Error("Use the generated .xlsx template.");
+    const workbook=XLSX.read(await file.arrayBuffer(),{type:"array"});
+    const sheet=workbook.Sheets.Attendance;
+    if(!sheet)throw new Error('The workbook must contain the "Attendance" sheet.');
+    const rows=XLSX.utils.sheet_to_json(sheet,{header:1,raw:true,defval:""});
+    if(headers.some((h,i)=>String(rows[0]?.[i] || "").trim()!==h))throw new Error("The attendance columns do not match the generated template.");
+    if(rows.length>10001)throw new Error("The attendance sheet exceeds 10,000 rows.");
+    const parsed=[],errors=[],seen=new Set(),known=new Map(workers().map(w=>[String(w.employee_id).trim(),w]));
+    rows.slice(1).forEach((r,index)=>{
+      if(!r.slice(3).some(v=>String(v).trim()!==""))return;
+      const worker=known.get(String(r[0]).trim()),date=normaliseDate(r[2]),start=normaliseTime(r[3]),end=normaliseTime(r[4]);
+      const out=String(r[5]).trim()?normaliseDate(r[5]):date;
+      const rawStatus=String(r[6]).trim();
+      const statuses=["Present","Absent","Paid Leave","Unpaid Leave","Weekly Off","Public Holiday"];
+      const status=rawStatus?statuses.find(s=>s.toLowerCase()===rawStatus.toLowerCase()):(start&&end?"Present":"");
+      const fail=text=>errors.push("Excel row "+(index+2)+": "+text);
+      if(!worker){fail("unknown factory-worker Employee ID");return;}
+      if(!date||date.slice(0,7)!==month){fail("date must be in "+month+" using YYYY-MM-DD");return;}
+      if(!status){fail("enter a valid attendance status or both punch times");return;}
+      const key=String(worker.id)+"|"+date;
+      if(seen.has(key)){fail("duplicate worker and date");return;}seen.add(key);
+      if((String(r[3]).trim()&&!start)||(String(r[4]).trim()&&!end)||Boolean(start)!==Boolean(end)){fail("missing or invalid punch time");return;}
+      if(["Absent","Paid Leave","Unpaid Leave"].includes(status)&&(start||end)){fail("leave/absence rows cannot contain punches");return;}
+      if(status==="Present"&&!start){fail("Present requires both punch times");return;}
+      if(start){
+        const duration=(Date.parse(out+"T"+end+":00Z")-Date.parse(date+"T"+start+":00Z"))/60000;
+        if(!out||!Number.isFinite(duration)||duration<=0||duration>960){fail("punch-out must follow punch-in within 16 hours; use Out Date for overnight work");return;}
+      }
+      parsed.push({worker_id:String(worker.id),employee_code:String(worker.employee_id),name:worker.name,date,punch_in:start,punch_out:end,out_date:out,status,remarks:String(r[7] || "").slice(0,500),compensation:""});
+    });
+    if(errors.length)throw new Error(errors.slice(0,12).join("\n")+(errors.length>12?"\nAnd "+(errors.length-12)+" more errors.":""));
+    if(!parsed.length)throw new Error("No completed attendance rows were found.");
+    entries=parsed;sourceName=file.name;dirty=true;updateReview();
+    message(parsed.length+" rows imported for review. Check exceptions and save the attendance draft.");
+  }
+  document.addEventListener("click",async event=>{
+    if(state.page!=="payroll"||!allowed())return;
+    const target=event.target;
+    try{
+      const navigation=target.closest("[data-pa-tab]");
+      if(navigation){
+        if(busy)return;
+        if(dirty&&!confirm("Leave this attendance view and discard unsaved changes?"))return;
+        dirty=false;tab=navigation.dataset.paTab;
+        if(tab==="attendance") await ensurePageData(pages.find(p=>p.key==="payroll"));
+        renderTablePage(pages.find(p=>p.key==="payroll"));return;
+      }
+      if(target.closest("#paDownload")){downloadTemplate();message("Attendance Excel downloaded.");}
+      if(target.closest("#paCalendarToggle")){
+        const panel=$("#paCalendar");panel.hidden=!panel.hidden;
+        $("#paCalendarToggle").setAttribute("aria-expanded",String(!panel.hidden));
+      }
+      const remove=target.closest("[data-pa-remove]");
+      if(remove){
+        remove.disabled=true;
+        const {error}=await client.from("factory_payroll_calendar").update({is_active:false}).eq("id",remove.dataset.paRemove);
+        if(error){remove.disabled=false;throw error;}
+        calendar=calendar.map(c=>c.id===remove.dataset.paRemove?{...c,is_active:false}:c);
+        drawCalendar();updateReview();
+        if(entries.length)dirty=true;
+        $("#paSave").disabled=busy||!entries.length||!dirty;
+      }
+      if(target.closest("#paSave")){
+        if(busy||!entries.length||!dirty)return;
+        busy=true;updateReview();$("#paSave").textContent="Saving…";
+        try{
+          const {data,error}=await client.from("factory_attendance_batches").insert({month_start:month+"-01",source_name:sourceName,entries}).select("id").single();
+          if(error)throw error;if(!data?.id)throw new Error("Save could not be confirmed.");
+          dirty=false;message("Attendance draft saved. Previous upload versions are preserved.");
+        }finally{busy=false;$("#paSave").textContent="Save Attendance Draft";updateReview();}
+      }
+    }catch(error){message(error.message || "The action could not be completed.",true);}
+  });
+  document.addEventListener("change",async event=>{
+    if(state.page!=="payroll"||!allowed())return;
+    const target=event.target;
+    try{
+      if(target.id==="paMonth"){
+        if(busy){target.value=month;return;}
+        if(!/^\d{4}-\d{2}$/.test(target.value)){target.value=month;return;}
+        if(dirty&&!confirm("Change month and discard unsaved attendance changes?")){target.value=month;return;}
+        month=target.value;entries=[];sourceName="";dirty=false;await loadBatch();
+      }
+      if(target.id==="paFile"){await importFile(target.files[0]);target.value="";}
+      if(target.matches("[data-pa-comp]")){
+        entries[Number(target.dataset.paComp)].compensation=target.value;dirty=true;updateReview();
+      }
+    }catch(error){message(error.message || "Could not import attendance.",true);if(target.id==="paFile")target.value="";}
+  });
+  document.addEventListener("submit",async event=>{
+    const form=event.target;
+    if(form.id!=="paCalendarForm")return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(!allowed()||!form.reportValidity())return;
+    const submit=form.querySelector("button"),note=$("#paCalendarMessage");
+    const payload={kind:form.elements.kind.value,name:form.elements.name.value.trim(),start_date:form.elements.start_date.value,end_date:form.elements.end_date.value};
+    if(payload.end_date<payload.start_date){note.textContent="End date must be on or after start date.";return;}
+    if(payload.kind==="Ramadan"&&calendar.some(c=>c.is_active&&c.kind==="Ramadan"&&c.start_date<=payload.end_date&&c.end_date>=payload.start_date)){note.textContent="This overlaps an existing Ramadan period. Remove the old period before replacing it.";return;}
+    submit.disabled=true;submit.textContent="Saving…";
+    try{
+      const {data,error}=await client.from("factory_payroll_calendar").insert(payload).select("*").single();
+      if(error)throw error;if(!data?.id)throw new Error("Save could not be confirmed.");
+      calendar.push(data);form.reset();drawCalendar();if(entries.length)dirty=true;updateReview();note.textContent="Calendar dates saved. Attendance hours recalculated.";
+    }catch(error){note.textContent=error.message || "Could not save calendar dates.";}
+    finally{submit.disabled=false;submit.textContent="Save Calendar Dates";}
+  },{capture:true});
+})();
+</script>
 </body>
 </html>
