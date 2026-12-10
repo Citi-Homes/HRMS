@@ -3987,5 +3987,158 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
   });
 })();
 </script>
+
+<style>
+.salary-master .sm-primary.sm-saved{background:#287a3e!important;border-color:#287a3e!important}
+.salary-master .sm-error{border-left-color:#a3342d;background:#fff0ed;color:#8d2b25}
+</style>
+<script>
+(function () {
+  let salaries = [];
+  let saving = false;
+  const table = "employee_salary_master";
+  const amountNames = ["basic","housing","transport","food","other"];
+  const workerRows = () => (state.rows.employees || []).filter((row) => row.employee_category === "Team Members (Factory Workers)" && rowVisibleByHierarchy("employees",row));
+  const allowed = () => canViewPage(pages.find((page) => page.key === "payroll"));
+  const money = (value) => new Intl.NumberFormat("en-AE",{style:"currency",currency:"AED"}).format(Number(value || 0));
+  function latest(employeeId) {
+    return salaries.filter((row) => String(row.employee_id) === String(employeeId)).sort((a,b) => b.effective_from.localeCompare(a.effective_from) || b.created_at.localeCompare(a.created_at))[0];
+  }
+  const baseEnsurePageData = ensurePageData;
+  ensurePageData = async function (page, options = {}) {
+    await baseEnsurePageData(page,options);
+    if (page.key !== "payroll" || !allowed()) return;
+    salaries = [];
+    const {data,error} = await client.from(table).select("*").order("effective_from",{ascending:false}).order("created_at",{ascending:false});
+    if (error) throw new Error("Could not load salary details: " + error.message);
+    salaries = data || [];
+  };
+  function refreshSalaryView() {
+    if (state.page !== "payroll" || !$("#smWorkerRows")) return;
+    const root = $("#dashboard .salary-master");
+    const notice = root.querySelector(":scope > .sm-notice");
+    notice.textContent = "Salary details are saved securely. Revisions use a new effective date and preserve previous salary records.";
+    const stats = root.querySelectorAll(".sm-stat");
+    const configured = workerRows().filter((row) => latest(row.id));
+    stats[1].innerHTML = "<span>Salary Configured</span><strong>" + configured.length + "</strong><p class='sm-muted'>" + (workerRows().length - configured.length) + " workers awaiting salary details</p>";
+    stats[2].innerHTML = "<span>Overtime Eligible</span><strong>" + configured.filter((row) => latest(row.id).overtime_eligible).length + "</strong><p class='sm-muted'>Based on latest salary records</p>";
+    $("#smWorkerRows").querySelectorAll("tr").forEach((tr) => {
+      const button = tr.querySelector("[data-sm-worker]");
+      if (!button) return;
+      const salary = latest(button.dataset.smWorker);
+      if (!salary) return;
+      const cells = tr.querySelectorAll("td");
+      cells[2].textContent = money(salary.basic);
+      cells[3].textContent = money(Number(salary.housing)+Number(salary.transport)+Number(salary.food)+Number(salary.other));
+      cells[4].textContent = money(salary.total_salary);
+      cells[5].textContent = salary.overtime_eligible ? "Yes" : "No";
+      cells[6].textContent = salary.effective_from;
+      cells[7].textContent = salary.effective_from > todayIso() ? "Scheduled" : "Saved";
+      button.textContent = "Revise salary";
+    });
+  }
+  const baseRenderTablePage = renderTablePage;
+  renderTablePage = function (page) {
+    baseRenderTablePage(page);
+    if (page.key === "payroll" && allowed()) refreshSalaryView();
+  };
+  function prepareSalaryForm() {
+    const form = $("#smSalaryForm");
+    if (!form) return;
+    const heading = form.querySelector(".sm-eyebrow");
+    heading.textContent = "Salary Master";
+    form.querySelector('select[name="pay_basis"] option').textContent = "Monthly";
+    const salary = latest($("#smEmployee").value);
+    amountNames.forEach((name) => {form.elements[name].value = salary ? salary[name] : "";});
+    form.elements.remarks.value = salary?.remarks || "";
+    form.elements.overtime_eligible.checked = salary?.overtime_eligible || false;
+    if (salary) form.elements.effective_from.value = salary.effective_from;
+    const notice = form.querySelector(".sm-notice");
+    notice.textContent = salary
+      ? "An existing salary is shown below. To revise it, enter the new salary and a later effective date. Previous salary records will be preserved."
+      : "Select a factory worker and enter the agreed salary. The effective date is filled from Employee Master.";
+    $("#smDialogTitle").textContent = salary ? "Revise salary details" : "Add salary details";
+    const submit = form.querySelector('[type="submit"]');
+    submit.textContent = "Save Salary";
+    submit.classList.remove("sm-saved");
+    $("#smReview").hidden = true;
+    form.dispatchEvent(new Event("input",{bubbles:true}));
+  }
+  document.addEventListener("click",(event) => {
+    if (state.page !== "payroll") return;
+    if (event.target.closest("[data-sm-add],[data-sm-worker]")) prepareSalaryForm();
+  });
+  document.addEventListener("change",(event) => {
+    if (event.target.id === "smEmployee" && state.page === "payroll") prepareSalaryForm();
+  });
+  document.addEventListener("input",(event) => {
+    if (event.target.id === "smSearch") refreshSalaryView();
+  });
+  document.addEventListener("click",(event) => {
+    if (saving && event.target.closest("[data-sm-close]")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  },{capture:true});
+  $("#salaryMasterDialog").addEventListener("cancel",(event) => {if (saving) event.preventDefault();});
+  document.addEventListener("submit",async (event) => {
+    const form = event.target;
+    if (form.id !== "smSalaryForm") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (saving || !allowed() || !form.reportValidity()) return;
+    const notice = $("#smReview");
+    const submit = form.querySelector('[type="submit"]');
+    const worker = workerRows().find((row) => String(row.id) === $("#smEmployee").value);
+    const previous = worker && latest(worker.id);
+    const payload = {
+      employee_id:worker?.id, effective_from:form.elements.effective_from.value,
+      pay_basis:"Monthly", currency:"AED", remarks:form.elements.remarks.value.trim(),
+      overtime_eligible:form.elements.overtime_eligible.checked
+    };
+    amountNames.forEach((name) => {payload[name] = Number(form.elements[name].value || 0);});
+    function feedback(message,error=false) {
+      notice.textContent = message;
+      notice.hidden = false;
+      notice.className = "sm-notice" + (error ? " sm-error" : "");
+    }
+    if (!worker) {feedback("Please select a factory worker.",true);return;}
+    if (amountNames.some((name) => !Number.isFinite(payload[name]) || payload[name]<0 || payload[name]>=100000000) || payload.basic<=0) {
+      feedback("Enter a basic salary greater than zero and valid non-negative allowances.",true);return;
+    }
+    if (previous && payload.effective_from<=previous.effective_from) {
+      feedback("A salary already exists from " + previous.effective_from + ". Choose a later effective date for a revision.",true);return;
+    }
+    saving = true;
+    form.setAttribute("aria-busy","true");
+    form.querySelectorAll("input,select,button").forEach((control) => {control.disabled=true;});
+    submit.textContent = "Saving…";
+    feedback("Saving salary details. Please wait…");
+    try {
+      const {data,error} = await client.from(table).insert(payload).select("*").single();
+      if (error) throw error;
+      if (!data?.id) throw new Error("The salary could not be confirmed as saved. Please refresh before trying again.");
+      salaries = [data,...salaries.filter((row) => row.id!==data.id)];
+      submit.textContent = "Salary Saved ✓";
+      submit.classList.add("sm-saved");
+      feedback("Salary details saved successfully.");
+      try { renderTablePage(pages.find((page) => page.key === "payroll")); }
+      catch (renderError) { console.warn("Salary saved. Refresh to update the list.",renderError); }
+      window.setTimeout(() => {
+        $("#salaryMasterDialog").close();
+        form.reset();
+        saving=false;
+        form.removeAttribute("aria-busy");
+      },800);
+    } catch (error) {
+      saving=false;
+      form.removeAttribute("aria-busy");
+      form.querySelectorAll("input,select,button").forEach((control) => {control.disabled=false;});
+      submit.textContent = "Save Salary";
+      feedback(error.code==="23505" ? "A salary already exists for this employee and effective date. Reopen the employee to see the saved record." : (error.message || "Could not save salary details. Please try again."),true);
+    }
+  },{capture:true});
+})();
+</script>
 </body>
 </html>
