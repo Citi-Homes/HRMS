@@ -3782,10 +3782,10 @@ body.employee-dialog-open{overflow:hidden}
     notice.textContent = message;
     notice.className = status === "success" ? "success" : status === "error" ? "error" : "";
     dialog.querySelectorAll("[data-employee-dialog-close]").forEach((button) => { button.disabled = status === "pending"; });
-    if (status === "success" && dialog.open && !closeTimer) {
+    if (status === "success" && dialog.open) {
       modalSaved = true;
       form.querySelectorAll('[data-field], [type="submit"]').forEach((input) => { input.disabled = true; });
-      closeTimer = window.setTimeout(() => closeEmployeeDialog(true), 800);
+      if (!closeTimer) closeTimer = window.setTimeout(() => closeEmployeeDialog(true), 800);
     }
   });
 })();
