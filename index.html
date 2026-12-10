@@ -3569,6 +3569,7 @@ button.employee-adding::before{content:"";display:inline-block;width:12px;height
     }
     notice.textContent = message;
     notice.className = status === "success" ? "success" : status === "error" ? "error" : "";
+    window.dispatchEvent(new CustomEvent("employee-create-feedback", {detail:{status, message}}));
   }
 
   const baseRenderTablePage = renderTablePage;
@@ -3649,6 +3650,144 @@ button.employee-adding::before{content:"";display:inline-block;width:12px;height
       if (nationality) nationality.required = true;
     }
   };
+})();
+</script>
+<style>
+#pageTools.employee-master-tools{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;align-items:start;grid-auto-rows:auto}
+#pageTools.employee-master-tools #employeeCategoryFilters{display:contents!important}
+#pageTools.employee-master-tools .pill{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:none!important;height:52px!important;min-height:52px!important;max-height:52px!important;aspect-ratio:auto!important;border-radius:14px!important;padding:8px 14px!important;display:flex;align-items:center;justify-content:center;white-space:normal;text-align:center;line-height:1.2;font-size:13px!important;letter-spacing:normal;margin:0!important;border:1px solid rgba(255,255,255,.78)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 8px 20px rgba(35,32,23,.08)!important;backdrop-filter:blur(14px) saturate(140%)}
+#pageTools.employee-master-tools .pill:not(.employee-added){background:linear-gradient(135deg,rgba(255,255,255,.62),rgba(255,255,255,.24))!important;color:#30312d!important}
+#pageTools.employee-master-tools .pill.active:not(.employee-added){background:linear-gradient(135deg,rgba(221,230,208,.8),rgba(227,214,177,.62))!important;border-color:rgba(102,119,75,.58)!important;color:#34442b!important}
+#pageTools.employee-master-tools .pill.employee-added{background:#287a3e!important;color:#fff!important}
+#employeeCreateMessage{grid-column:1/-1}
+body.employee-dialog-open{overflow:hidden}
+#employeeDialog{box-sizing:border-box;width:min(860px,calc(100vw - 48px));max-width:860px;max-height:90dvh;padding:0;border:1px solid rgba(255,255,255,.85);border-radius:22px;background:linear-gradient(135deg,rgba(250,249,244,.97),rgba(239,237,224,.95));color:#292b27;box-shadow:0 28px 100px rgba(27,28,23,.3);backdrop-filter:blur(22px);overflow:hidden}
+#employeeDialog[open]{display:flex;flex-direction:column}
+#employeeDialog::backdrop{background:rgba(30,33,26,.42);backdrop-filter:blur(5px)}
+.employee-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 24px;border-bottom:1px solid rgba(104,99,77,.15)}
+.employee-dialog-header h2{margin:0;font-size:22px}
+.employee-dialog-header p{margin:5px 0 0;color:#66685e;font-size:13px}
+#employeeDialogClose{flex:0 0 40px;width:40px;height:40px;min-height:40px;padding:0;border-radius:12px;background:rgba(255,255,255,.6);border:1px solid rgba(113,113,88,.2);color:#34382d;font-size:24px}
+.employee-dialog-body{padding:20px 24px 24px;overflow:auto;min-height:0}
+#employeeModalMessage{margin:0 0 14px;font-weight:700;font-size:14px}
+#employeeModalMessage:empty{display:none}
+#employeeModalMessage.success{color:#287a3e}
+#employeeModalMessage.error{color:#b42318}
+#employeeDialog .record-form{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:0}
+#employeeDialog .record-form label{display:grid;gap:6px;font-size:13px;min-width:0;color:#53584a}
+#employeeDialog .record-form input,#employeeDialog .record-form select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;margin:0;padding:10px 12px;border-radius:11px;background:rgba(255,255,255,.76);border:1px solid rgba(106,110,89,.22)}
+.employee-dialog-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:10px;padding-top:8px}
+#employeeDialog .employee-dialog-actions button{min-width:145px;min-height:44px;border-radius:12px;padding:10px 16px;font-size:14px}
+#employeeDialog .employee-dialog-cancel{background:rgba(255,255,255,.65);border:1px solid rgba(106,110,89,.25);color:#414938}
+@media(max-width:640px){
+#pageTools.employee-master-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+#pageTools.employee-master-tools .pill{font-size:12px!important;padding:6px 8px!important}
+#employeeDialog{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
+.employee-dialog-header{padding:16px}
+.employee-dialog-body{padding:16px}
+#employeeDialog .record-form{grid-template-columns:1fr}
+.employee-dialog-actions{display:grid;grid-template-columns:1fr 1fr}
+#employeeDialog .employee-dialog-actions button{min-width:0}
+}
+@media(prefers-reduced-motion:reduce){#employeeDialog *{scroll-behavior:auto!important}}
+</style>
+<script>
+(function () {
+  const panel = $("#addRecordPanel");
+  const form = $("#recordForm");
+  document.body.insertAdjacentHTML("beforeend", '<dialog id="employeeDialog" aria-labelledby="employeeDialogTitle" aria-describedby="employeeDialogDescription"><header class="employee-dialog-header"><div><h2 id="employeeDialogTitle">Add Employee</h2><p id="employeeDialogDescription">Enter employee details and select their category and nationality.</p></div><button id="employeeDialogClose" type="button" aria-label="Close Add Employee" data-employee-dialog-close>×</button></header><section class="employee-dialog-body"><p id="employeeModalMessage" role="status" aria-live="polite"></p><div id="employeeDialogForm"></div></section></dialog>');
+  const dialog = $("#employeeDialog");
+  let initialValues = "";
+  let closeTimer = null;
+  let modalSaved = false;
+  function formValues() {
+    return JSON.stringify(Array.from(form.querySelectorAll("[data-field]"), (input) => [input.dataset.field, input.value]));
+  }
+  function saving() {
+    return form.querySelector('[type="submit"]')?.getAttribute("aria-busy") === "true";
+  }
+  function closeEmployeeDialog(force = false) {
+    if (!dialog.open) return true;
+    if (!force && saving()) return false;
+    if (!force && !modalSaved && formValues() !== initialValues && !window.confirm("Discard the unsaved employee details?")) return false;
+    window.clearTimeout(closeTimer);
+    closeTimer = null;
+    dialog.close();
+    document.body.classList.remove("employee-dialog-open");
+    $("#addEmployeeButton")?.focus();
+    return true;
+  }
+  function restoreForm() {
+    if (form.parentElement !== panel) panel.appendChild(form);
+  }
+  const baseRenderForm = renderForm;
+  renderForm = function (page) {
+    if (page.table !== "employees") restoreForm();
+    baseRenderForm(page);
+    if (page.table !== "employees") return;
+    panel.hidden = true;
+    if (!canEditTable("employees")) return;
+    $("#employeeDialogForm").appendChild(form);
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) {
+      const actions = document.createElement("div");
+      actions.className = "employee-dialog-actions";
+      actions.innerHTML = '<button type="button" class="employee-dialog-cancel" data-employee-dialog-close>Cancel</button>';
+      actions.appendChild(submit);
+      form.appendChild(actions);
+    }
+  };
+  const baseRenderTablePage = renderTablePage;
+  renderTablePage = function (page) {
+    if (page.table !== "employees") restoreForm();
+    baseRenderTablePage(page);
+    $("#pageTools").classList.toggle("employee-master-tools", page.table === "employees");
+  };
+  const baseShowPage = showPage;
+  showPage = async function (key) {
+    if (key !== "employees") {
+      if (!closeEmployeeDialog()) return;
+      restoreForm();
+      $("#pageTools").classList.remove("employee-master-tools");
+    }
+    return baseShowPage(key);
+  };
+  document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-add-employee]") && state.page === "employees" && canEditTable("employees")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (dialog.open || saving()) return;
+      renderForm(pages.find((page) => page.table === "employees"));
+      modalSaved = false;
+      $("#employeeModalMessage").textContent = "";
+      dialog.showModal();
+      document.body.classList.add("employee-dialog-open");
+      form.dispatchEvent(new Event("input", {bubbles:true}));
+      initialValues = formValues();
+      form.querySelector('[data-field="employee_id"]')?.focus();
+      return;
+    }
+    if (event.target.closest("[data-employee-dialog-close]")) {
+      event.preventDefault();
+      closeEmployeeDialog();
+    }
+  }, {capture:true});
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeEmployeeDialog();
+  });
+  window.addEventListener("employee-create-feedback", (event) => {
+    const {status, message} = event.detail;
+    const notice = $("#employeeModalMessage");
+    notice.textContent = message;
+    notice.className = status === "success" ? "success" : status === "error" ? "error" : "";
+    dialog.querySelectorAll("[data-employee-dialog-close]").forEach((button) => { button.disabled = status === "pending"; });
+    if (status === "success" && dialog.open && !closeTimer) {
+      modalSaved = true;
+      form.querySelectorAll('[data-field], [type="submit"]').forEach((input) => { input.disabled = true; });
+      closeTimer = window.setTimeout(() => closeEmployeeDialog(true), 800);
+    }
+  });
 })();
 </script>
 </body>
