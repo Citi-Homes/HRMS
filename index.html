@@ -3811,5 +3811,75 @@ body.employee-dialog-open{overflow:hidden}
   };
 })();
 </script>
+
+<style>
+#tablePage:has(.employee-master-tools) #summaryCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
+#pageTools.employee-master-tools{display:flex!important;flex-wrap:wrap;align-items:center;gap:12px}
+#pageTools.employee-master-tools #employeeCategoryFilters{display:flex!important;flex:1 1 560px;gap:8px;width:auto}
+#pageTools.employee-master-tools #employeeCategoryFilters .pill{flex:1}
+#pageTools.employee-master-tools .employee-export-options{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 400px}
+#pageTools.employee-master-tools .employee-export-options .pill{flex:1}
+#pageTools.employee-master-tools #addEmployeeButton{flex:0 0 190px;background:linear-gradient(135deg,#37382e,#75643c)!important;color:#fff!important;border-color:#a6935d!important;box-shadow:0 8px 22px rgba(66,53,25,.24),inset 0 1px 0 rgba(255,255,255,.25)!important;font-weight:700}
+#pageTools.employee-master-tools #addEmployeeButton::before{content:"+";font-size:24px;line-height:1;margin-right:10px}
+#pageTools.employee-master-tools #addEmployeeButton.employee-adding::before,#pageTools.employee-master-tools #addEmployeeButton.employee-added::before{content:none}
+#pageTools.employee-master-tools #addEmployeeButton.employee-added{background:#287a3e!important}
+#pageTools.employee-master-tools #employeeCreateMessage{flex-basis:100%;margin:0}
+#pageTools.employee-master-tools #employeeCreateMessage:empty{display:none}
+@media(max-width:640px){
+#tablePage:has(.employee-master-tools) #summaryCards{grid-template-columns:1fr}
+#pageTools.employee-master-tools #employeeCategoryFilters{flex-basis:100%;flex-wrap:wrap}
+#pageTools.employee-master-tools #employeeCategoryFilters .pill{flex:1 1 140px}
+#pageTools.employee-master-tools #addEmployeeButton{flex:1 1 100%}
+}
+</style>
+<script>
+(function () {
+  const employeePage = pages.find((page) => page.table === "employees");
+  delete employeePage.filters;
+  const baseRenderTablePage = renderTablePage;
+  renderTablePage = function (page) {
+    if (page.table === "employees") {
+      state.activeFilter = "All";
+      if (!["All", "Internal Staff", "Team Members (Factory Workers)"].includes(state.employeeCategoryFilter)) state.employeeCategoryFilter = "All";
+    }
+    baseRenderTablePage(page);
+    if (page.table !== "employees") return;
+    const tools = $("#pageTools");
+    tools.querySelectorAll('[data-filter], [data-employee-category=""], [data-export="employees"]').forEach((button) => button.remove());
+    const visible = (state.rows.employees || []).filter((row) => rowVisibleByHierarchy("employees", row));
+    $("#summaryCards").innerHTML = metric("All Employees", visible.length) +
+      metric("Internal Staff", visible.filter((row) => row.employee_category === "Internal Staff").length) +
+      metric("Team Members (Factory Workers)", visible.filter((row) => row.employee_category === "Team Members (Factory Workers)").length);
+    if (canExportTable("employees")) {
+      const exports = document.createElement("div");
+      exports.className = "employee-export-options";
+      exports.setAttribute("role", "group");
+      exports.setAttribute("aria-label", "Export employees by category");
+      exports.innerHTML = '<button type="button" class="pill" data-employee-export="Internal Staff">Export Internal Staff</button><button type="button" class="pill" data-employee-export="Team Members (Factory Workers)">Export Team Members</button>';
+      tools.insertBefore(exports, $("#addEmployeeButton") || $("#employeeCreateMessage"));
+    }
+  };
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-employee-export]");
+    if (!button || state.page !== "employees") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!canExportTable("employees")) return;
+    const previous = {category:state.employeeCategoryFilter, department:state.activeFilter, search:state.search};
+    try {
+      state.employeeCategoryFilter = button.dataset.employeeExport;
+      state.activeFilter = "All";
+      state.search = "";
+      exportTableCsv("employees");
+    } catch (error) {
+      alert(error.message || "Could not export employees.");
+    } finally {
+      state.employeeCategoryFilter = previous.category;
+      state.activeFilter = previous.department;
+      state.search = previous.search;
+    }
+  }, {capture:true});
+})();
+</script>
 </body>
 </html>
