@@ -3790,5 +3790,26 @@ body.employee-dialog-open{overflow:hidden}
   });
 })();
 </script>
+<script>
+(function () {
+  if (!pages.some((page) => page.key === "payroll")) {
+    const documentsIndex = pages.findIndex((page) => page.key === "documents");
+    pages.splice(documentsIndex + 1, 0, {key:"payroll", label:"Payroll"});
+  }
+  const baseCanViewPage = canViewPage;
+  canViewPage = function (page) {
+    return page.key === "payroll" ? isSuperUser() : baseCanViewPage(page);
+  };
+  const baseRenderTablePage = renderTablePage;
+  renderTablePage = function (page) {
+    if (page.key !== "payroll") return baseRenderTablePage(page);
+    $("#dashboard").hidden = false;
+    $("#tablePage").hidden = true;
+    $("#pageTitle").textContent = "Payroll";
+    setTopActions();
+    $("#dashboard").innerHTML = '<section class="glass" style="padding:24px;border-radius:20px"><h3 style="margin-top:0">Employee Salary Details</h3><p>Salary details for Internal Staff and Team Members (Factory Workers) will be managed here.</p></section>';
+  };
+})();
+</script>
 </body>
 </html>
