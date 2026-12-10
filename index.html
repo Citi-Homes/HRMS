@@ -3466,6 +3466,15 @@ document.addEventListener("change", async (event) => {
     panel.hidden = !canEditTable("employees");
     if (panel.hidden) return;
     panel.querySelector("summary").textContent = "Add employee";
+    const form = $("#recordForm");
+    ["employee_id", "name", "department", "designation"].forEach((field) => {
+      const input = form.querySelector('[data-field="' + field + '"]');
+      if (input) input.required = true;
+    });
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.textContent = "Add Employee";
+    const department = form.querySelector('[data-field="department"]');
+    if (department && options.department.includes(state.activeFilter)) department.value = state.activeFilter;
     const category = $("#recordForm").querySelector('[data-field="employee_category"]');
     if (category) {
       category.required = true;
@@ -3488,6 +3497,7 @@ document.addEventListener("change", async (event) => {
       metric("Not assigned", matching.filter((row) => !row.employee_category).length) + metric("Current View", filteredRows(page).length);
     const exportButton = $("#pageTools").querySelector('[data-export="employees"]');
     if (exportButton) exportButton.textContent = "Export Current View";
+    if (canEditTable("employees")) $("#pageTools").insertAdjacentHTML("beforeend", '<button id="addEmployeeButton" type="button" class="pill import-button" data-add-employee>Add Employee</button>');
   };
 
   const baseExportTableCsv = exportTableCsv;
@@ -3511,10 +3521,105 @@ document.addEventListener("change", async (event) => {
   };
 
   document.addEventListener("click", (event) => {
+    const addButton = event.target.closest("[data-add-employee]");
+    if (addButton && state.page === "employees" && canEditTable("employees")) {
+      const panel = $("#addRecordPanel");
+      panel.hidden = false;
+      panel.open = true;
+      panel.scrollIntoView({behavior:"smooth", block:"start"});
+      $("#recordForm").querySelector('[data-field="employee_id"]')?.focus();
+      return;
+    }
     const button = event.target.closest("[data-employee-category]");
     if (!button || state.page !== "employees") return;
     state.employeeCategoryFilter = button.dataset.employeeCategory;
     renderTablePage(pages.find((page) => page.table === "employees"));
+  });
+})();
+</script>
+<style>
+button.employee-added{background:#287a3e!important;border-color:#287a3e!important;color:#fff!important}
+button.employee-adding{opacity:.8;cursor:wait}
+button.employee-adding::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:middle;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:employee-save-spin .8s linear infinite}
+@keyframes employee-save-spin{to{transform:rotate(360deg)}}
+#employeeCreateMessage{width:100%;margin:4px 0;font-weight:700}
+#employeeCreateMessage.success{color:#287a3e}
+#employeeCreateMessage.error{color:#b42318}
+</style>
+<script>
+(function () {
+  let status = "idle";
+  let message = "";
+  function showEmployeeCreateFeedback() {
+    if (state.page !== "employees") return;
+    const form = $("#recordForm");
+    const buttons = [$("#addEmployeeButton"), form?.querySelector('[type="submit"]')].filter(Boolean);
+    buttons.forEach((button) => {
+      button.textContent = status === "pending" ? "Adding..." : status === "success" ? "Employee Added ✓" : "Add Employee";
+      button.disabled = status === "pending";
+      button.classList.toggle("employee-added", status === "success");
+      button.classList.toggle("employee-adding", status === "pending");
+      button.setAttribute("aria-busy", String(status === "pending"));
+    });
+    form?.querySelectorAll("[data-field]").forEach((input) => { input.disabled = status === "pending"; });
+    let notice = $("#employeeCreateMessage");
+    if (!notice) {
+      $("#pageTools").insertAdjacentHTML("beforeend", '<p id="employeeCreateMessage" role="status" aria-live="polite"></p>');
+      notice = $("#employeeCreateMessage");
+    }
+    notice.textContent = message;
+    notice.className = status === "success" ? "success" : status === "error" ? "error" : "";
+  }
+
+  const baseRenderTablePage = renderTablePage;
+  renderTablePage = function (page) {
+    baseRenderTablePage(page);
+    if (page.table === "employees") showEmployeeCreateFeedback();
+  };
+
+  $("#recordForm").addEventListener("submit", async (event) => {
+    if (state.page !== "employees") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (status === "pending" || !canEditTable("employees")) return;
+    const form = event.currentTarget;
+    if (!form.reportValidity()) return;
+    const payload = rowFromElement(form);
+    status = "pending";
+    message = "Adding employee. Please wait...";
+    showEmployeeCreateFeedback();
+    let savedRow;
+    try {
+      savedRow = await upsertRow("employees", payload);
+    } catch (error) {
+      status = "error";
+      message = error.message || "Could not add the employee. Please try again.";
+      showEmployeeCreateFeedback();
+      return;
+    }
+    state.rows.employees = [...(state.rows.employees || []).filter((row) => row.id !== savedRow.id), savedRow];
+    status = "success";
+    message = "Employee record added successfully.";
+    if (state.page === "employees") {
+      form.reset();
+      try { renderTablePage(pages.find((page) => page.table === "employees")); }
+      catch (error) { console.warn("Employee saved; refresh the page if the list has not updated.", error); }
+      showEmployeeCreateFeedback();
+    }
+  }, {capture:true});
+
+  $("#recordForm").addEventListener("input", () => {
+    if (state.page === "employees" && status !== "pending") {
+      status = "idle";
+      message = "";
+      showEmployeeCreateFeedback();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("[data-add-employee]") || state.page !== "employees" || status === "pending") return;
+    status = "idle";
+    message = "";
+    showEmployeeCreateFeedback();
   });
 })();
 </script>
