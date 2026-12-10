@@ -3958,7 +3958,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     const select = $("#smEmployee");
     select.value = workerId || "";
     function details() {
-      const employee = list.find((row) => String(row.id) === select.value);
+      const employee = list.find((row) => String(row.id) === select.value); $("#smSalaryForm").elements.effective_from.value = String(employee?.joining_date || "").slice(0, 10);
       $("#smEmployeeMeta").textContent = employee ? "Department: " + (employee.department || "—") + " · Joining date: " + (employee.joining_date || "—") : "Employee details are linked from Employee Master.";
       $("#smReview").hidden = true;
     }
