@@ -3881,5 +3881,111 @@ body.employee-dialog-open{overflow:hidden}
   }, {capture:true});
 })();
 </script>
+
+<style>
+.salary-master{display:grid;gap:18px;color:#30312d}
+.salary-master *{box-sizing:border-box}
+.salary-master .sm-heading,.salary-master .sm-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.salary-master h3{font-size:25px;margin:3px 0 6px}.salary-master p{margin:0;line-height:1.5}
+.salary-master .sm-eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:#6c674f;font-weight:700}
+.salary-master .sm-card{padding:22px;border-radius:20px;border:1px solid rgba(255,255,255,.8);background:linear-gradient(135deg,rgba(255,255,255,.6),rgba(255,255,255,.27));box-shadow:0 10px 28px rgba(44,39,26,.07);backdrop-filter:blur(18px)}
+.salary-master .sm-badge{display:inline-flex;align-items:center;border:1px solid #b5bda5;background:#edf1e6;color:#455238;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;white-space:nowrap}
+.salary-master .sm-muted{color:#6c695f;font-size:13px}
+.salary-master .sm-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.salary-master .sm-stat strong{display:block;font-size:27px;margin:9px 0 3px}
+.salary-master button{width:auto!important;min-height:44px!important;height:auto!important;aspect-ratio:auto!important;border-radius:12px!important;padding:11px 16px!important;font:700 13px Quicksand,sans-serif;cursor:pointer}
+.salary-master .sm-primary{background:linear-gradient(135deg,#3a3d30,#7b683d)!important;color:#fff!important;border:1px solid #958153!important;box-shadow:0 7px 18px rgba(58,48,26,.18)}
+.salary-master .sm-secondary{background:rgba(255,255,255,.55)!important;color:#373b30!important;border:1px solid rgba(126,132,107,.4)!important}
+.salary-master button:disabled{opacity:.55;cursor:not-allowed}
+.salary-master input:not([type=checkbox]),.salary-master select{width:100%;min-height:44px;border:1px solid rgba(124,124,103,.4);border-radius:10px;background:rgba(255,255,255,.7);color:#30312d;padding:10px;font:inherit}
+.salary-master input[type=checkbox]{width:20px;height:20px;accent-color:#536447}
+.salary-master label{display:grid;gap:7px;font-size:13px;font-weight:700}
+.salary-master .sm-search{flex:1;max-width:380px;min-width:200px}
+.salary-master .sm-table-wrap{overflow:auto;margin-top:18px}
+.salary-master table{width:100%;border-collapse:collapse;min-width:850px}
+.salary-master th{text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:#6b6859;background:rgba(255,255,255,.3)}
+.salary-master td,.salary-master th{padding:14px 12px;border-bottom:1px solid rgba(107,103,84,.14)}
+.salary-master td{font-size:13px}.salary-master td strong{display:block}.salary-master td small{color:#777164}
+.salary-master .sm-notice{padding:12px 16px;border-left:3px solid #9b8852;background:rgba(248,244,228,.72);border-radius:8px;font-size:13px}
+.salary-master .sm-policy{display:flex;gap:10px 24px;flex-wrap:wrap;font-size:13px}
+dialog.sm-dialog{width:min(850px,calc(100vw - 32px));max-height:90vh;overflow:auto;border:1px solid #fff;border-radius:22px;padding:0;background:#f0eee5;color:#30312d;box-shadow:0 28px 80px #0005}
+dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px)}
+.sm-dialog .salary-master{padding:24px}.salary-master .sm-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.salary-master .sm-wide{grid-column:1/-1}.salary-master .sm-check{display:flex;align-items:center;gap:10px}
+.salary-master .sm-total{display:flex;justify-content:space-between;align-items:center;padding:16px;border-radius:12px;background:#e2e7d8}
+.salary-master .sm-total output{font-size:23px;font-weight:700}
+.salary-master .sm-actions{display:flex;gap:10px;justify-content:flex-end}
+.salary-master button:focus-visible,.salary-master input:focus-visible,.salary-master select:focus-visible{outline:3px solid #aa9154;outline-offset:3px}
+@media(max-width:640px){.salary-master .sm-stats,.salary-master .sm-form-grid{grid-template-columns:1fr}.salary-master .sm-wide{grid-column:auto}.salary-master .sm-card{padding:16px}.sm-dialog .salary-master{padding:18px}.salary-master .sm-search{max-width:none}}
+</style>
+<script>
+(function () {
+  let query = "";
+  const workers = () => (state.rows.employees || []).filter((row) => row.employee_category === "Team Members (Factory Workers)" && rowVisibleByHierarchy("employees", row));
+  const money = (value) => new Intl.NumberFormat("en-AE", {style:"currency",currency:"AED"}).format(value);
+  const baseEnsurePageData = ensurePageData;
+  ensurePageData = async function (page, options = {}) {
+    if (page.key === "payroll" && canViewPage(page)) return baseEnsurePageData(pages.find((item) => item.table === "employees"), options);
+    return baseEnsurePageData(page, options);
+  };
+  function renderWorkers() {
+    const rows = workers().filter((row) => [row.employee_id,row.name,row.department].join(" ").toLowerCase().includes(query.toLowerCase()));
+    $("#smWorkerRows").innerHTML = rows.map((row) => '<tr><td><strong>' + escapeHtml(row.name || "") + '</strong><small>' + escapeHtml(row.employee_id || "") + '</small></td><td>' + escapeHtml(row.department || "—") + '</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td><span class="sm-muted">Not configured</span></td><td><button type="button" class="sm-secondary" data-sm-worker="' + escapeHtml(String(row.id)) + '">Set up salary</button></td></tr>').join("") || '<tr><td colspan="9">No factory workers match this view.</td></tr>';
+    $("#smResultCount").textContent = rows.length + " factory worker" + (rows.length === 1 ? "" : "s");
+  }
+  const baseRenderTablePage = renderTablePage;
+  renderTablePage = function (page) {
+    if (page.key !== "payroll") return baseRenderTablePage(page);
+    if (!canViewPage(page)) return;
+    $("#dashboard").hidden = false;
+    $("#tablePage").hidden = true;
+    $("#pageTitle").textContent = "Payroll";
+    setTopActions();
+    $("#dashboard").innerHTML = '<div class="salary-master"><header class="sm-heading"><div><p class="sm-eyebrow">Payroll / Team Members</p><h3>Salary Master</h3><p class="sm-muted">Manage agreed salary details for factory workers.</p></div><span class="sm-badge">Factory workers only</span></header><div class="sm-notice"><strong>Layout preview.</strong> Explore the salary form below. Salary saving, verification and history will be connected in the next step.</div><section class="sm-stats" aria-label="Salary Master summary"><article class="sm-card sm-stat"><span>Factory Workers</span><strong>' + workers().length + '</strong><p class="sm-muted">Linked from Employee Master</p></article><article class="sm-card sm-stat"><span>Salary Records</span><strong>—</strong><p class="sm-muted">Available after salary setup is connected</p></article><article class="sm-card sm-stat"><span>Overtime Eligibility</span><strong>Per worker</strong><p class="sm-muted">Choose in the salary details form</p></article></section><section class="sm-card"><div class="sm-toolbar"><div><h4 style="margin:0 0 5px">Worker salary details</h4><p id="smResultCount" class="sm-muted"></p></div><label class="sm-search"><span class="sm-muted">Find a worker</span><input id="smSearch" placeholder="Search name, employee ID or department" autocomplete="off"></label><button type="button" class="sm-primary" data-sm-add ' + (!workers().length ? "disabled" : "") + '>+ Add Salary Details</button></div><div class="sm-table-wrap"><table><thead><tr><th>Employee</th><th>Department</th><th>Basic / AED</th><th>Allowances / AED</th><th>Total / AED</th><th>OT eligible</th><th>Effective from</th><th>Salary status</th><th>Action</th></tr></thead><tbody id="smWorkerRows"></tbody></table></div></section><section class="sm-card"><h4 style="margin:0 0 12px">Working schedule</h4><div class="sm-policy"><span><strong>Standard:</strong> 08:00–17:00</span><span><strong>Break:</strong> 1 hour outside Ramadan</span><span><strong>Weekly off:</strong> Sunday</span></div><p class="sm-muted" style="margin-top:12px">Ramadan dates and timings will come from the calendar. Break timing and overtime calculation rules will be finalised before payroll processing is enabled.</p></section></div>';
+    $("#smSearch").value = query;
+    $("#smSearch").addEventListener("input", (event) => {query = event.target.value;renderWorkers();});
+    renderWorkers();
+  };
+  const dialog = document.createElement("dialog");
+  dialog.className = "sm-dialog";
+  dialog.id = "salaryMasterDialog";
+  dialog.setAttribute("aria-labelledby","smDialogTitle");
+  document.body.appendChild(dialog);
+  function openSalary(workerId) {
+    const list = workers();
+    if (!list.length || !canViewPage(pages.find((page) => page.key === "payroll"))) return;
+    dialog.innerHTML = '<form id="smSalaryForm" class="salary-master"><header class="sm-heading"><div><p class="sm-eyebrow">Salary Master / Form Preview</p><h3 id="smDialogTitle">Add salary details</h3></div><button type="button" class="sm-secondary" data-sm-close aria-label="Close salary form">Close</button></header><p class="sm-notice">Design preview only. Values entered here are not saved. Allowance fields and pay basis remain subject to your confirmation.</p><div class="sm-form-grid"><label class="sm-wide">Factory worker<select id="smEmployee" required><option value="">Select a factory worker</option>' + list.map((row) => '<option value="' + escapeHtml(String(row.id)) + '">' + escapeHtml([row.employee_id,row.name].filter(Boolean).join(" · ")) + '</option>').join("") + '</select></label><p class="sm-muted sm-wide" id="smEmployeeMeta"></p><label>Pay basis<select name="pay_basis"><option>Monthly (proposed)</option></select></label><label>Salary effective from<input name="effective_from" type="date" required></label><label>Basic salary (AED)<input name="basic" type="number" min="0.01" step="0.01" placeholder="0.00" required data-sm-amount></label><label>Housing allowance (AED)<input name="housing" type="number" min="0" step="0.01" placeholder="0.00" data-sm-amount></label><label>Transport allowance (AED)<input name="transport" type="number" min="0" step="0.01" placeholder="0.00" data-sm-amount></label><label>Food allowance (AED)<input name="food" type="number" min="0" step="0.01" placeholder="0.00" data-sm-amount></label><label>Other fixed allowance (AED)<input name="other" type="number" min="0" step="0.01" placeholder="0.00" data-sm-amount></label><label>Remarks<input name="remarks" maxlength="500" placeholder="Salary agreement or allowance notes"></label><div class="sm-wide sm-total"><span>Total monthly salary<br><small>Basic + fixed allowances</small></span><output id="smTotal" aria-live="polite">AED 0.00</output></div><div class="sm-wide sm-card"><label class="sm-check"><input name="overtime_eligible" type="checkbox"> Eligible for overtime</label><p class="sm-muted" style="margin-top:8px">Record eligibility for this salary period. Overtime hours and payments are separate from the fixed salary total.</p></div></div><p id="smReview" class="sm-notice" role="status" hidden></p><footer class="sm-actions"><button type="button" class="sm-secondary" data-sm-close>Cancel</button><button type="submit" class="sm-primary">Review Preview</button></footer></form>';
+    const select = $("#smEmployee");
+    select.value = workerId || "";
+    function details() {
+      const employee = list.find((row) => String(row.id) === select.value);
+      $("#smEmployeeMeta").textContent = employee ? "Department: " + (employee.department || "—") + " · Joining date: " + (employee.joining_date || "—") : "Employee details are linked from Employee Master.";
+      $("#smReview").hidden = true;
+    }
+    select.addEventListener("change",details);
+    details();
+    const form = $("#smSalaryForm");
+    form.addEventListener("input",() => {
+      $("#smTotal").textContent = money([...form.querySelectorAll("[data-sm-amount]")].reduce((sum,input) => sum + (Number(input.value) || 0),0));
+      $("#smReview").hidden = true;
+    });
+    form.addEventListener("submit",(event) => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      $("#smReview").textContent = "Preview reviewed: " + $("#smTotal").textContent + " per month · Overtime " + (form.elements.overtime_eligible.checked ? "eligible" : "not selected") + ". No salary record has been saved.";
+      $("#smReview").hidden = false;
+    });
+    dialog.showModal();
+    select.focus();
+  }
+  document.addEventListener("click",(event) => {
+    if (state.page !== "payroll") return;
+    const add = event.target.closest("[data-sm-add]");
+    const worker = event.target.closest("[data-sm-worker]");
+    if (add || worker) openSalary(worker?.dataset.smWorker);
+    if (event.target.closest("[data-sm-close]")) dialog.close();
+  });
+})();
+</script>
 </body>
 </html>
