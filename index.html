@@ -4253,7 +4253,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     }).join("") || '<tr><td colspan="10">Download the template, enter attendance from the register, then upload it here.</td></tr>';
     $("#paStats").innerHTML="<span><strong>"+entries.length+"</strong>Attendance rows</span><span><strong>"+hours(totals.worked)+"</strong>Worked hours</span><span><strong>"+hours(totals.day+totals.night)+"</strong>Potential ordinary / night OT</span><span><strong>"+notes.length+"</strong>Review notes</span>";
     $("#paSave").disabled=busy || !entries.length || !dirty;
-    $("#paSource").textContent=sourceName ? "Source: "+sourceName+(dirty?" · Unsaved changes":" · Saved draft") : "Attendance starts from each worker’s joining date. Workers joining after the selected month are excluded. Blank rows are skipped; they are never treated as absence.";
+    $("#paSource").textContent=sourceName ? "Source: "+sourceName+(dirty?" · Unsaved changes":" · Saved draft") : "Attendance starts from each worker’s joining date. Workers joining after the selected month are excluded. Blank rows are skipped; they are never treated as absence."; window.dispatchEvent(new CustomEvent("factory-attendance-updated",{detail:{month,rows:entries.map(entry=>({...entry,calculation:calculate(entry)})),calendar,dirty,busy,workers:workers(),salaries:state.payrollAttendanceSalaries || []}}));
   }
   function drawCalendar() {
     $("#paCalendarList").innerHTML=calendar.filter(c=>c.is_active).map(c=>'<div class="pa-calendar-item"><span><strong>'+esc(c.name)+'</strong> · '+esc(c.kind)+'<br>'+esc(c.start_date)+' to '+esc(c.end_date)+'</span><button type="button" class="pa-secondary" data-pa-remove="'+esc(c.id)+'">Remove</button></div>').join("") || '<p class="pa-note">No Ramadan or public-holiday dates configured.</p>';
@@ -4283,7 +4283,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     state.payrollAttendanceSalaries=results[1].data || [];
   };
   function renderAttendance() {
-    $("#dashboard").innerHTML='<div id="paTabsHost"></div><div class="pa-hub"><header><h3>Monthly Payroll · Attendance</h3><p class="pa-note">Factory workers only · Enter register punches in Excel, upload, review and save attendance.</p></header><section class="pa-card"><div class="pa-row"><label>Attendance month<input id="paMonth" type="month" value="'+month+'"></label><button type="button" class="pa-primary" id="paDownload">Download Attendance Excel</button><label>Upload completed Excel<input id="paFile" type="file" accept=".xlsx"></label><button type="button" class="pa-secondary" id="paCalendarToggle" aria-expanded="false">Manage Calendar</button></div><p class="pa-note">Normal: 08:00–17:00 · Break: 13:00–14:00 · Weekly off: Sunday. Ramadan: 08:00–14:00, no break configured, full regular salary retained.</p><p class="pa-alert">Attendance and overtime hours remain drafts. The Ramadan no-break arrangement needs review before payroll approval. Salary totals, payroll approval and payment outputs are not enabled in this step.</p><p id="paMessage" role="status" aria-live="polite"></p></section><section class="pa-card" id="paCalendar" hidden><h4>Ramadan &amp; Public Holiday Calendar</h4><form id="paCalendarForm" class="pa-row"><label>Type<select name="kind"><option>Ramadan</option><option>Public Holiday</option></select></label><label>Name<input name="name" required maxlength="100" placeholder="Holiday or Ramadan period"></label><label>From<input name="start_date" type="date" required></label><label>To<input name="end_date" type="date" required></label><button class="pa-primary" type="submit">Save Calendar Dates</button></form><p class="pa-note">Select confirmed dates manually. Ramadan automatically uses 08:00–14:00. Public-holiday and Sunday premiums are not stacked for the same minutes.</p><div id="paCalendarList" class="pa-calendar-list"></div><p id="paCalendarMessage" role="status"></p></section><section class="pa-card"><div id="paStats" class="pa-stats"></div></section><section class="pa-card"><div class="pa-row"><div><h4>Attendance &amp; Overtime Review</h4><p id="paSource" class="pa-note"></p></div><button type="button" id="paSave" class="pa-primary" disabled>Save Attendance Draft</button></div><div class="pa-scroll"><table><thead><tr><th>Worker</th><th>Date</th><th>Punch in / out</th><th>Worked hrs</th><th>Day OT hrs</th><th>Night OT hrs</th><th>Sunday hrs</th><th>Holiday hrs</th><th>Compensation</th><th>Review notes</th></tr></thead><tbody id="paRows"></tbody></table></div><p class="pa-note">Overtime hours use the salary and eligibility effective on the work date. Break overlap is excluded outside Ramadan. Hours are calculated to the minute and displayed in decimal hours. Recorded exceptions require review; hours are not silently discarded.</p></section></div>';
+    $("#dashboard").innerHTML='<div id="paTabsHost"></div><div class="pa-hub"><header><h3>Monthly Payroll · Attendance</h3><p class="pa-note">Factory workers only · Enter register punches in Excel, upload, review and save attendance.</p></header><section class="pa-card"><div class="pa-row"><label>Attendance month<input id="paMonth" type="month" value="'+month+'"></label><button type="button" class="pa-primary" id="paDownload">Download Attendance Excel</button><label>Upload completed Excel<input id="paFile" type="file" accept=".xlsx"></label><button type="button" class="pa-secondary" id="paCalendarToggle" aria-expanded="false">Manage Calendar</button></div><p class="pa-note">Normal: 08:00–17:00 · Break: 13:00–14:00 · Weekly off: Sunday. Ramadan: 08:00–14:00, no break configured, full regular salary retained.</p><p class="pa-alert">Attendance and overtime hours remain drafts. The Ramadan no-break arrangement requires review. Salary calculations below are draft estimates; payment outputs remain a later step.</p><p id="paMessage" role="status" aria-live="polite"></p></section><section class="pa-card" id="paCalendar" hidden><h4>Ramadan &amp; Public Holiday Calendar</h4><form id="paCalendarForm" class="pa-row"><label>Type<select name="kind"><option>Ramadan</option><option>Public Holiday</option></select></label><label>Name<input name="name" required maxlength="100" placeholder="Holiday or Ramadan period"></label><label>From<input name="start_date" type="date" required></label><label>To<input name="end_date" type="date" required></label><button class="pa-primary" type="submit">Save Calendar Dates</button></form><p class="pa-note">Select confirmed dates manually. Ramadan automatically uses 08:00–14:00. Public-holiday and Sunday premiums are not stacked for the same minutes.</p><div id="paCalendarList" class="pa-calendar-list"></div><p id="paCalendarMessage" role="status"></p></section><section class="pa-card"><div id="paStats" class="pa-stats"></div></section><section class="pa-card"><div class="pa-row"><div><h4>Attendance &amp; Overtime Review</h4><p id="paSource" class="pa-note"></p></div><button type="button" id="paSave" class="pa-primary" disabled>Save Attendance Draft</button></div><div class="pa-scroll"><table><thead><tr><th>Worker</th><th>Date</th><th>Punch in / out</th><th>Worked hrs</th><th>Day OT hrs</th><th>Night OT hrs</th><th>Sunday hrs</th><th>Holiday hrs</th><th>Compensation</th><th>Review notes</th></tr></thead><tbody id="paRows"></tbody></table></div><p class="pa-note">Overtime hours use the salary and eligibility effective on the work date. Break overlap is excluded outside Ramadan. Hours are calculated to the minute and displayed in decimal hours. Recorded exceptions require review; hours are not silently discarded.</p></section></div>';
     drawTabs();drawCalendar();updateReview();loadBatch();
   }
   function drawTabs() {
@@ -4440,6 +4440,194 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     }catch(error){note.textContent=error.message || "Could not save calendar dates.";}
     finally{submit.disabled=false;submit.textContent="Save Calendar Dates";}
   },{capture:true});
+})();
+</script>
+
+<style>
+.pc-panel{margin-top:18px}.pc-panel .pc-controls{display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+.pc-panel label{display:grid;gap:5px;font-size:12px;font-weight:700}.pc-panel select,.pc-panel input{max-width:270px}
+.pc-panel .pc-results{overflow:auto}.pc-panel table{min-width:1250px}.pc-panel .pc-adjustments input[type=number]{width:105px}.pc-panel .pc-adjustments input[type=text]{width:220px}
+.pc-panel .pc-summary{display:flex;gap:22px;flex-wrap:wrap;padding:16px 0}.pc-panel .pc-summary strong{display:block;font-size:23px}
+.pc-panel details{margin-top:12px;font-size:12px;line-height:1.6}
+.pc-panel .pc-warning{color:#8a5423}.pc-panel .pc-message{white-space:pre-line}
+</style>
+<script>
+(function () {
+  let current=null;
+  const models=new Map();
+  const allowed=()=>canViewPage(pages.find(p=>p.key==="payroll"));
+  const round=value=>Math.round((value+Number.EPSILON)*100)/100;
+  const money=value=>value==null?"Pending":new Intl.NumberFormat("en-AE",{style:"currency",currency:"AED"}).format(value);
+  const esc=value=>escapeHtml(String(value ?? ""));
+  const signature=value=>JSON.stringify(value,(_,v)=>v && typeof v==="object" && !Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+  function inputs(context) {
+    return JSON.parse(JSON.stringify({
+      month:context.month,
+      workers:context.workers.map(w=>({id:String(w.id),employee_id:w.employee_id,name:w.name,joining_date:w.joining_date})).sort((a,b)=>a.id.localeCompare(b.id)),
+      rows:context.rows.slice().sort((a,b)=>(a.worker_id+a.date).localeCompare(b.worker_id+b.date)),
+      salaries:context.salaries.slice().sort((a,b)=>(String(a.employee_id)+a.effective_from).localeCompare(String(b.employee_id)+b.effective_from)),
+      calendar:context.calendar.filter(c=>c.is_active).slice().sort((a,b)=>String(a.id).localeCompare(String(b.id)))
+    }));
+  }
+  function model(month) {
+    if(!models.has(month))models.set(month,{basis:"",unpaid:"gross",holiday:"included",adjustments:{},result:null,loaded:false,loading:false,saving:false,message:"Choose a proration basis, then calculate payroll."});
+    return models.get(month);
+  }
+  function compute(source,config) {
+    if(!["actual","30"].includes(config.basis))throw new Error("Select the salary proration basis.");
+    if(!["gross","basic"].includes(config.unpaid)||!["included","additional"].includes(config.holiday))throw new Error("Select valid calculation settings.");
+    const year=Number(source.month.slice(0,4)),month=Number(source.month.slice(5,7));
+    const dayCount=new Date(Date.UTC(year,month,0)).getUTCDate(),first=source.month+"-01",last=source.month+"-"+String(dayCount).padStart(2,"0");
+    const covers=(kind,date)=>source.calendar.some(c=>c.kind===kind&&c.start_date<=date&&c.end_date>=date);
+    const salaryAt=(id,date)=>source.salaries.filter(s=>String(s.employee_id)===id&&s.effective_from<=date).sort((a,b)=>b.effective_from.localeCompare(a.effective_from))[0];
+    const parts=["basic","housing","transport","food","other"];
+    const rows=source.workers.map(worker=>{
+      const blocks=[],notes=[],base={basic:0,housing:0,transport:0,food:0,other:0};
+      const start=worker.joining_date>first?worker.joining_date:first;
+      if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||start>last)throw new Error("Invalid employee joining date.");
+      const count=dayCount-Number(start.slice(8,10))+1;
+      const divisor=config.basis==="actual"?dayCount:30;
+      const baseFactor=config.basis==="actual"||start===first?1/dayCount:Math.min(count,30)/count/30;
+      let unpaid=0,unpaidDays=0,dayOT=0,nightOT=0,restPay=0,holidayPay=0,missing=0,missingSalary=0;
+      const substitutions=new Set();
+      const attendances=source.rows.filter(e=>String(e.worker_id)===worker.id);
+      const byDate=new Map(attendances.map(e=>[e.date,e]));
+      for(let d=Number(start.slice(8,10));d<=dayCount;d++) {
+        const date=source.month+"-"+String(d).padStart(2,"0"),salary=salaryAt(worker.id,date),entry=byDate.get(date);
+        if(!salary){missingSalary++;continue;}
+        parts.forEach(k=>{base[k]+=Number(salary[k]||0)*baseFactor;});
+        const isOff=new Date(date+"T00:00:00Z").getUTCDay()===0||covers("Public Holiday",date);
+        if(!entry&&!isOff){missing++;continue;}
+        if(!entry)continue;
+        if(entry.status==="Unpaid Leave" || (entry.status==="Absent" && !isOff)){
+          const daily=config.unpaid==="basic"?Number(salary.basic):Number(salary.total_salary);
+          unpaid+=daily/divisor;unpaidDays++;
+        }
+        if(!entry.punch_in)continue;
+        const calc=entry.calculation,rate=Number(salary.basic)/30/8;
+        if(!calc){blocks.push("Attendance calculations unavailable");continue;}
+        if(salary.overtime_eligible){dayOT+=round(calc.day/60*rate*1.25);nightOT+=round(calc.night/60*rate*1.5);}
+        calc.notes.forEach(note=>notes.push(date+": "+note));
+        const special=calc.rest+calc.holiday;
+        if(special>0){
+          if(!["Payment","Substitute Day Off"].includes(entry.compensation)){blocks.push(date+": choose cash or substitute day");continue;}
+          if(entry.compensation==="Substitute Day Off")substitutions.add(date);
+          else if(!salary.overtime_eligible){blocks.push(date+": resolve overtime eligibility for cash compensation");}
+          else {
+            restPay+=round(calc.rest/60*rate*1.5);
+            holidayPay+=round(calc.holiday/60*rate*(config.holiday==="included"?1.5:2.5));
+          }
+        }
+        const expected=covers("Ramadan",date)?360:480;
+        if(!isOff&&entry.status==="Present"&&calc.worked<expected)notes.push(date+": short attendance; no automatic hourly deduction");
+      }
+      if(missingSalary)blocks.push(missingSalary+" calendar days have no effective salary");
+      if(missing)blocks.push(missing+" working days have no attendance");
+      const adjustment=config.adjustments[worker.id]||{addition:0,deduction:0,reason:""};
+      const addition=Number(adjustment.addition||0),otherDeduction=Number(adjustment.deduction||0);
+      if(!Number.isFinite(addition)||!Number.isFinite(otherDeduction)||addition<0||otherDeduction<0||addition>=100000000||otherDeduction>=100000000)throw new Error("Enter valid non-negative adjustments for "+worker.name+".");
+      if((addition||otherDeduction)&&!String(adjustment.reason||"").trim())throw new Error("Enter an adjustment reason for "+worker.name+".");
+      parts.forEach(k=>base[k]=round(base[k]));
+      unpaid=round(unpaid);dayOT=round(dayOT);nightOT=round(nightOT);restPay=round(restPay);holidayPay=round(holidayPay);
+      const fixed=round(parts.reduce((sum,k)=>sum+base[k],0));
+      const ot=round(dayOT+nightOT+restPay+holidayPay);
+      const gross=round(fixed+ot+addition),deductions=round(unpaid+otherDeduction),net=blocks.length?null:round(gross-deductions);
+      if(net!=null&&net<0)notes.push("Negative net salary: review deductions");
+      if(deductions>gross/2&&gross>0)notes.push("Deductions exceed half of gross earnings: review");
+      return {worker_id:worker.id,employee_id:worker.employee_id,name:worker.name,joining_date:worker.joining_date,
+        calendar_days:count,basic:base.basic,allowances:round(fixed-base.basic),fixed,day_overtime:dayOT,night_overtime:nightOT,
+        sunday_pay:restPay,holiday_pay:holidayPay,substitute_dates:[...substitutions],addition:round(addition),unpaid_days:unpaidDays,
+        unpaid_deduction:unpaid,other_deduction:round(otherDeduction),adjustment_reason:adjustment.reason||"",gross,deductions,net,
+        missing_attendance:missing,missing_salary:missingSalary,blocks:[...new Set(blocks)],notes:[...new Set(notes)]};
+    });
+    const ready=rows.filter(r=>r.net!=null);
+    const totals={gross:round(ready.reduce((s,r)=>s+r.gross,0)),deductions:round(ready.reduce((s,r)=>s+r.deductions,0)),net:round(ready.reduce((s,r)=>s+r.net,0)),calculated:ready.length,pending:rows.length-ready.length};
+    return {calculation_version:"v1",computed_at:new Date().toISOString(),inputs:source,config:JSON.parse(JSON.stringify(config)),rows,totals};
+  }
+  function render() {
+    if(!current||!$("#paRows")||!allowed())return;
+    const m=model(current.month);
+    let panel=$("#pcCalculation");
+    if(!panel){panel=document.createElement("section");panel.id="pcCalculation";panel.className="pa-card pc-panel";$("#dashboard .pa-hub").appendChild(panel);}
+    panel.innerHTML='<h3>Salary Calculation</h3><p class="pa-note">Draft calculations only. Save attendance first, choose the calculation basis, then calculate salaries.</p><div class="pc-controls"><label>Joining / partial-month salary basis<select id="pcBasis"><option value="">Select basis</option><option value="actual">Actual calendar days</option><option value="30">Fixed 30-day basis</option></select></label><label>Unpaid absence deduction<select id="pcUnpaid"><option value="gross">Basic + fixed allowances</option><option value="basic">Basic salary only</option></select></label><label>Public-holiday cash addition<select id="pcHoliday"><option value="included">1.50× extra · regular holiday pay included</option><option value="additional">2.50× extra · additional company benefit</option></select></label><button type="button" id="pcCalculate" class="pa-primary">Calculate Payroll</button><button type="button" id="pcSave" class="pa-secondary">Save Calculation Draft</button></div><p id="pcMessage" class="pc-message pa-note" role="status"></p><details><summary>Calculation rules and assumptions</summary><ul><li>Ordinary OT: basic salary ÷ 30 ÷ 8 × hours × 1.25. Night OT: × 1.50. Fixed daytime workers; night-shift and overnight exceptions stay flagged.</li><li>Sunday cash: × 1.50 of basic hourly wage. Public holiday: 2.50× total basic-hourly compensation, with 1.00× credited when regular holiday pay is already included in monthly salary; net addition is 1.50×. Choosing 2.50× extra is an additional company benefit. No cash addition for a substitute-day choice.</li><li>Salary components follow the effective record on each date. A full month earns the monthly fixed salary. Actual-day partial months use that month’s length. Fixed-30 partial months use employed calendar days ÷ 30, capped at a full month; salary changes are weighted across those days.</li><li>Only explicit Absent / Unpaid Leave rows create daily deductions. Paid Leave, Sundays and public holidays retain regular salary unless explicitly marked Unpaid Leave. Absent on a paid rest day creates no automatic deduction. Missing weekdays produce Pending net pay, never assumed absence. Short hours are flagged without automatic deductions.</li><li>Unpaid daily deductions use the selected wage components divided by actual month days or 30. OT always uses 30 and 8, including Ramadan. Amounts are rounded to two decimals. Substitute days are listed for scheduling; no leave credit is issued here.</li></ul><a target="_blank" rel="noopener" href="https://www.mohre.gov.ae/assets/download/f03a626f/Additional%20Working%20Hours%20-%20Wages%20-%20Leaves%20Guide%20EN.pdf.aspx#page=4">MOHRE overtime calculation guide</a></details><h4 style="margin-top:18px">Monthly Adjustments</h4><div class="pc-results"><table class="pc-adjustments"><thead><tr><th>Employee</th><th>Additions / AED</th><th>Other deductions / AED</th><th>Reason</th></tr></thead><tbody>'+current.workers.map(w=>{
+      const adjust=m.adjustments[String(w.id)]||{};
+      return '<tr><td>'+esc(w.employee_id)+' · '+esc(w.name)+'</td><td><input type="number" min="0" step="0.01" value="'+esc(adjust.addition||"")+'" placeholder="0.00" data-pc-worker="'+esc(w.id)+'" data-pc-field="addition" aria-label="Additions for '+esc(w.name)+'"></td><td><input type="number" min="0" step="0.01" value="'+esc(adjust.deduction||"")+'" placeholder="0.00" data-pc-worker="'+esc(w.id)+'" data-pc-field="deduction" aria-label="Deductions for '+esc(w.name)+'"></td><td><input type="text" maxlength="500" value="'+esc(adjust.reason||"")+'" data-pc-worker="'+esc(w.id)+'" data-pc-field="reason" aria-label="Adjustment reason for '+esc(w.name)+'"></td></tr>';
+    }).join("")+'</tbody></table></div><div id="pcSummary" class="pc-summary"></div><div class="pc-results"><table><thead><tr><th>Employee</th><th>Basic</th><th>Allowances</th><th>Day OT</th><th>Night OT</th><th>Sunday cash</th><th>Holiday cash</th><th>Additions</th><th>Gross</th><th>Unpaid deduction</th><th>Other deductions</th><th>Net / AED</th><th>Substitute days</th><th>Data / review notes</th></tr></thead><tbody id="pcRows"></tbody></table></div>';
+    $("#pcBasis").value=m.basis;$("#pcUnpaid").value=m.unpaid;$("#pcHoliday").value=m.holiday;
+    $("#pcCalculate").disabled=current.busy||current.dirty||!current.rows.length||m.saving||m.loading;
+    $("#pcSave").disabled=!m.result||m.saving||m.loading||current.busy||current.dirty;
+    panel.querySelectorAll("input,select").forEach(control=>{control.disabled=m.saving||m.loading;});
+    $("#pcSave").textContent=m.saving?"Saving…":"Save Calculation Draft";
+    $("#pcMessage").textContent=m.loading?"Loading saved calculation settings…":current.dirty?"Save the attendance draft before calculating.":m.message;
+    if(!m.result){$("#pcRows").innerHTML='<tr><td colspan="14">Calculate to see employee salary amounts.</td></tr>';return;}
+    const result=m.result,t=result.totals;
+    $("#pcSummary").innerHTML="<span><strong>"+money(t.gross)+"</strong>Calculated gross</span><span><strong>"+money(t.deductions)+"</strong>Deductions</span><span><strong>"+money(t.net)+"</strong>Calculated net</span><span><strong>"+t.pending+"</strong>Pending employees</span>";
+    $("#pcRows").innerHTML=result.rows.map(r=>"<tr><td>"+esc(r.employee_id)+"<br>"+esc(r.name)+"</td>"+["basic","allowances","day_overtime","night_overtime","sunday_pay","holiday_pay","addition","gross","unpaid_deduction","other_deduction","net"].map(k=>"<td>"+money(r[k])+"</td>").join("")+"<td>"+r.substitute_dates.length+"</td><td>"+esc([...r.blocks,...r.notes].join("; ")||"Calculated draft")+"</td></tr>").join("");
+    if(t.pending)$("#pcMessage").textContent+=" Totals exclude "+t.pending+" employees with Pending net pay.";
+  }
+  async function loadSaved(month) {
+    const m=model(month);
+    if(m.loaded)return;m.loaded=true;m.loading=true;if(current?.month===month)render();
+    try{
+      const {data,error}=await client.from("factory_payroll_calculations").select("*").eq("month_start",month+"-01").order("created_at",{ascending:false}).limit(1).maybeSingle();
+      if(error)throw error;
+      if(data?.snapshot){
+        const saved=data.snapshot;
+        m.basis=saved.config.basis;m.unpaid=saved.config.unpaid;m.holiday=saved.config.holiday;m.adjustments=saved.config.adjustments||{};
+        if(current?.month===month&&!current.dirty&&signature(saved.inputs)===signature(inputs(current))){m.result=saved;m.message="Saved calculation draft loaded.";}
+        else m.message="Saved settings loaded. Attendance or salary data changed; recalculate.";
+      }
+    }catch(error){m.loaded=false;m.message="Could not load saved calculations: "+error.message;}
+    m.loading=false;if(current?.month===month)render();
+  }
+  window.addEventListener("factory-attendance-updated",event=>{
+    if(!allowed())return;
+    current=event.detail;
+    const m=model(current.month);
+    if(m.result&&(current.dirty||signature(m.result.inputs)!==signature(inputs(current)))){m.result=null;m.message="Inputs changed. Recalculate payroll.";}
+    render();if(!current.busy&&!current.dirty&&current.rows.length)loadSaved(current.month);
+  });
+  document.addEventListener("input",event=>{
+    const target=event.target;
+    if(!current||!allowed())return;
+    const m=model(current.month);
+    if(target.matches("[data-pc-worker]")){
+      const id=target.dataset.pcWorker;m.adjustments[id]||={addition:0,deduction:0,reason:""};
+      m.adjustments[id][target.dataset.pcField]=target.value;m.result=null;m.message="Adjustments changed. Calculate again.";
+      $("#pcSave").disabled=true;$("#pcSummary").innerHTML="";$("#pcRows").innerHTML='<tr><td colspan="14">Adjustments changed. Recalculate payroll.</td></tr>';$("#pcMessage").textContent=m.message;
+    }
+  });
+  document.addEventListener("change",event=>{
+    if(!current||!allowed())return;
+    const m=model(current.month),id=event.target.id;
+    if(["pcBasis","pcUnpaid","pcHoliday"].includes(id)){
+      m[{pcBasis:"basis",pcUnpaid:"unpaid",pcHoliday:"holiday"}[id]]=event.target.value;m.result=null;m.message="Calculation settings changed. Calculate again.";render();
+    }
+  });
+  document.addEventListener("click",async event=>{
+    if(!current||state.page!=="payroll"||!allowed())return;
+    const m=model(current.month);
+    if(event.target.closest("#pcCalculate")){
+      try{
+        if(m.loading||m.saving) return;
+        if(current.dirty||current.busy)throw new Error("Save attendance and wait for loading to finish.");
+        if(!current.rows.length)throw new Error("Upload and save attendance before calculating.");
+        m.result=compute(inputs(current),{basis:m.basis,unpaid:m.unpaid,holiday:m.holiday,adjustments:m.adjustments});
+        m.message="Payroll calculated. Review the amounts and notes, then save the calculation draft.";
+      }catch(error){m.result=null;m.message=error.message||"Could not calculate payroll.";}
+      render();
+    }
+    if(event.target.closest("#pcSave")){
+      if(!m.result||m.saving||m.loading||current.dirty||current.busy)return;
+      m.saving=true;render();
+      try{
+        const {data,error}=await client.from("factory_payroll_calculations").insert({month_start:current.month+"-01",snapshot:m.result}).select("id").single();
+        if(error)throw error;if(!data?.id)throw new Error("The save could not be confirmed.");
+        m.message="Calculation draft saved. Earlier saved versions are preserved.";
+      }catch(error){m.message="Could not save the calculation draft: "+error.message;}
+      finally{m.saving=false;render();}
+    }
+  });
 })();
 </script>
 </body>
