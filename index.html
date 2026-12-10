@@ -4175,7 +4175,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
   const nowParts = new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Dubai",year:"numeric",month:"2-digit"}).formatToParts(new Date());
   let month = nowParts.find((p) => p.type==="year").value + "-" + nowParts.find((p) => p.type==="month").value;
   const headers = ["Employee ID","Employee Name","Date","Punch In","Punch Out","Out Date","Status","Remarks"];
-  const workers = () => (state.rows.employees || []).filter((e) => e.employee_category==="Team Members (Factory Workers)" && rowVisibleByHierarchy("employees",e));
+  const workers = () => (state.rows.employees || []).filter((e) => e.employee_category==="Team Members (Factory Workers)" && rowVisibleByHierarchy("employees",e) && normaliseDate(e.joining_date) && normaliseDate(e.joining_date)<=dayDate(month,daysInMonth(month)));
   const allowed = () => canViewPage(pages.find((p) => p.key==="payroll"));
   const esc = (v) => escapeHtml(String(v ?? ""));
   const hours = (minutes) => (minutes/60).toFixed(2);
@@ -4253,7 +4253,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     }).join("") || '<tr><td colspan="10">Download the template, enter attendance from the register, then upload it here.</td></tr>';
     $("#paStats").innerHTML="<span><strong>"+entries.length+"</strong>Attendance rows</span><span><strong>"+hours(totals.worked)+"</strong>Worked hours</span><span><strong>"+hours(totals.day+totals.night)+"</strong>Potential ordinary / night OT</span><span><strong>"+notes.length+"</strong>Review notes</span>";
     $("#paSave").disabled=busy || !entries.length || !dirty;
-    $("#paSource").textContent=sourceName ? "Source: "+sourceName+(dirty?" · Unsaved changes":" · Saved draft") : "Blank rows are skipped; they are never treated as absence.";
+    $("#paSource").textContent=sourceName ? "Source: "+sourceName+(dirty?" · Unsaved changes":" · Saved draft") : "Attendance starts from each worker’s joining date. Workers joining after the selected month are excluded. Blank rows are skipped; they are never treated as absence.";
   }
   function drawCalendar() {
     $("#paCalendarList").innerHTML=calendar.filter(c=>c.is_active).map(c=>'<div class="pa-calendar-item"><span><strong>'+esc(c.name)+'</strong> · '+esc(c.kind)+'<br>'+esc(c.start_date)+' to '+esc(c.end_date)+'</span><button type="button" class="pa-secondary" data-pa-remove="'+esc(c.id)+'">Remove</button></div>').join("") || '<p class="pa-note">No Ramadan or public-holiday dates configured.</p>';
@@ -4265,8 +4265,8 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
       const {data,error}=await client.from("factory_attendance_batches").select("*").eq("month_start",selected+"-01").order("created_at",{ascending:false}).limit(1).maybeSingle();
       if(error)throw error;
       if(number!==requestNumber||selected!==month)return;
-      entries=data?.entries || [];sourceName=data?.source_name || "";dirty=false;
-      message(entries.length?"Latest saved attendance draft loaded.":"No attendance saved for this month.");
+      const saved=data?.entries || [],eligible=new Map(workers().map(w=>[String(w.id),w])); entries=saved.filter(e=>{const w=eligible.get(String(e.worker_id));return w && e.date>=normaliseDate(w.joining_date) && e.date.slice(0,7)===month;}); sourceName=data?.source_name || "";dirty=entries.length!==saved.length;
+      message(dirty ? (saved.length-entries.length)+" rows outside employee joining dates were excluded."+(entries.length?" Save the corrected attendance draft.":" Download a new attendance template.") : (entries.length?"Latest saved attendance draft loaded.":"No applicable attendance saved for this month."));
     }catch(error){if(number===requestNumber)message("Could not load attendance: "+error.message,true);}
     finally{if(number===requestNumber){busy=false;updateReview();}}
   }
@@ -4300,12 +4300,12 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     if(tab==="attendance")renderAttendance();else drawTabs();
   };
   function downloadTemplate() {
-    if(!workers().length)throw new Error("No factory workers available.");
+    if(!workers().length)throw new Error("No factory workers with a valid joining date are eligible for this month. Check Employee Master.");
     if(!window.XLSX)throw new Error("Excel tools are unavailable. Refresh and try again.");
     const rows=[headers];
     workers().forEach(worker=>{
       for(let d=1;d<=daysInMonth(month);d++){
-        const date=dayDate(month,d);
+        const date=dayDate(month,d); if(date<normaliseDate(worker.joining_date))continue;
         rows.push([String(worker.employee_id || ""),worker.name || "",date,"","","","",""]);
       }
     });
@@ -4315,7 +4315,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     XLSX.utils.book_append_sheet(wb,sheet,"Attendance");
     const instructions=[
       ["Factory Attendance Instructions"],["Month",month],
-      ["Entry","One row per worker per date. Copy punches from the hard-copy register."],
+      ["Entry","Only workers joined by this month are included. Each worker starts on their joining date or the first of the month, whichever is later. Copy punches from the register."],
       ["Dates","Use YYYY-MM-DD. Times: HH:MM in 24-hour format."],
       ["Out Date","Leave blank for same-day work. Enter the next date for overnight work."],
       ["Status","Present, Absent, Paid Leave, Unpaid Leave, Weekly Off, Public Holiday."],
@@ -4350,9 +4350,9 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
       const statuses=["Present","Absent","Paid Leave","Unpaid Leave","Weekly Off","Public Holiday"];
       const status=rawStatus?statuses.find(s=>s.toLowerCase()===rawStatus.toLowerCase()):(start&&end?"Present":"");
       const fail=text=>errors.push("Excel row "+(index+2)+": "+text);
-      if(!worker){fail("unknown factory-worker Employee ID");return;}
+      if(!worker){fail("Employee ID is unknown or not eligible for the selected month; check the joining date in Employee Master");return;}
       if(!date||date.slice(0,7)!==month){fail("date must be in "+month+" using YYYY-MM-DD");return;}
-      if(!status){fail("enter a valid attendance status or both punch times");return;}
+      if(date<normaliseDate(worker.joining_date)){fail("attendance date is before employee joining date");return;} if(!status){fail("enter a valid attendance status or both punch times");return;}
       const key=String(worker.id)+"|"+date;
       if(seen.has(key)){fail("duplicate worker and date");return;}seen.add(key);
       if((String(r[3]).trim()&&!start)||(String(r[4]).trim()&&!end)||Boolean(start)!==Boolean(end)){fail("missing or invalid punch time");return;}
