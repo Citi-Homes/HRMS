@@ -4213,12 +4213,12 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     const ramadan=covers("Ramadan",entry.date);
     const cap=ramadan?360:480;
     if (ramadan) result.notes.push("Ramadan no-break arrangement requires review");
-    let used=0,potential=0;
+    const customBreak=entry.break_start && entry.break_end; const breakFrom=customBreak?Date.parse((entry.break_date || entry.date)+"T"+entry.break_start+":00Z"):NaN; const breakTo=customBreak?Date.parse((entry.break_end_date || entry.break_date || entry.date)+"T"+entry.break_end+":00Z"):NaN; if(customBreak && (breakTo-breakFrom)!==3600000)result.notes.push("Recorded unpaid break: "+((breakTo-breakFrom)/60000)+" minutes"); let used=0,potential=0;
     const start=Date.parse(entry.date+"T"+entry.punch_in+":00Z");
     const end=Date.parse(entry.out_date+"T"+entry.punch_out+":00Z");
     for(let t=start;t<end;t+=60000) {
       const stamp=new Date(t),date=stamp.toISOString().slice(0,10),minute=stamp.getUTCHours()*60+stamp.getUTCMinutes();
-      if (!covers("Ramadan",date) && minute>=780 && minute<840) continue;
+      if(customBreak ? (t>=breakFrom && t<breakTo) : (!covers("Ramadan",date) && minute>=780 && minute<840)) continue;
       result.worked++;
       const holiday=covers("Public Holiday",date),rest=stamp.getUTCDay()===0;
       if (holiday || rest) {
@@ -4230,7 +4230,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
         if(eligible) result[minute>=1320||minute<240?"night":"day"]++;
       }
     }
-    if(potential && !eligible) result.notes.push("Extra work recorded: review overtime eligibility");
+    if(end-start>16*3600000)result.notes.push("Extended shift over 16 hours: review recorded attendance"); if(potential && !eligible) result.notes.push("Extra work recorded: review overtime eligibility");
     if((result.day+result.night)>120) result.notes.push("Over 2 hours ordinary overtime: review");
     if(entry.punch_in<"08:00") result.notes.push("Early punch: confirm authorised work");
     if(entry.out_date!==entry.date) result.notes.push("Overnight work: review shift and date allocation");
@@ -4249,7 +4249,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
       Object.keys(totals).forEach(k=>totals[k]+=calc[k]);
       calc.notes.forEach(n=>notes.push(n));
       const special=(calc.rest+calc.holiday)>0;
-      return "<tr><td>"+esc(entry.employee_code)+"<br>"+esc(entry.name)+"</td><td>"+esc(entry.date)+"</td><td>"+esc(entry.punch_in||entry.status)+"<br>"+esc(entry.punch_out)+"</td><td>"+hours(calc.worked)+"</td><td>"+hours(calc.day)+"</td><td>"+hours(calc.night)+"</td><td>"+hours(calc.rest)+"</td><td>"+hours(calc.holiday)+"</td><td>"+(special?'<select '+(busy?"disabled ":"")+'aria-label="Compensation for '+esc(entry.employee_code+" "+entry.date)+'" data-pa-comp="'+index+'"><option value="">Select treatment</option><option value="Payment" '+(entry.compensation==="Payment"?"selected":"")+'>Extra payment</option><option value="Substitute Day Off" '+(entry.compensation==="Substitute Day Off"?"selected":"")+'>Substitute day off</option></select>':"—")+"</td><td>"+esc(calc.notes.join("; ")||"Ready for review")+"</td></tr>";
+      return "<tr><td>"+esc(entry.employee_code)+"<br>"+esc(entry.name)+"</td><td>"+esc(entry.date)+"</td><td>"+esc(entry.punch_in||entry.status)+"<br>"+esc(entry.punch_out)+(entry.out_date!==entry.date?" ("+esc(entry.out_date)+")":"")+"</td><td>"+hours(calc.worked)+"</td><td>"+hours(calc.day)+"</td><td>"+hours(calc.night)+"</td><td>"+hours(calc.rest)+"</td><td>"+hours(calc.holiday)+"</td><td>"+(special?'<select '+(busy?"disabled ":"")+'aria-label="Compensation for '+esc(entry.employee_code+" "+entry.date)+'" data-pa-comp="'+index+'"><option value="">Select treatment</option><option value="Payment" '+(entry.compensation==="Payment"?"selected":"")+'>Extra payment</option><option value="Substitute Day Off" '+(entry.compensation==="Substitute Day Off"?"selected":"")+'>Substitute day off</option></select>':"—")+"</td><td>"+esc(calc.notes.join("; ")||"Ready for review")+"</td></tr>";
     }).join("") || '<tr><td colspan="10">Download the template, enter attendance from the register, then upload it here.</td></tr>';
     $("#paStats").innerHTML="<span><strong>"+entries.length+"</strong>Attendance rows</span><span><strong>"+hours(totals.worked)+"</strong>Worked hours</span><span><strong>"+hours(totals.day+totals.night)+"</strong>Potential ordinary / night OT</span><span><strong>"+notes.length+"</strong>Review notes</span>";
     $("#paSave").disabled=busy || !entries.length || !dirty;
@@ -4302,7 +4302,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
   function downloadTemplate() {
     if(!workers().length)throw new Error("No factory workers with a valid joining date are eligible for this month. Check Employee Master.");
     if(!window.XLSX)throw new Error("Excel tools are unavailable. Refresh and try again.");
-    const rows=[headers];
+    const rows=[[...headers,"Break Start","Break End","Break Date","Break End Date"]];
     workers().forEach(worker=>{
       for(let d=1;d<=daysInMonth(month);d++){
         const date=dayDate(month,d); if(date<normaliseDate(worker.joining_date))continue;
@@ -4317,7 +4317,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
       ["Factory Attendance Instructions"],["Month",month],
       ["Entry","Only workers joined by this month are included. Each worker starts on their joining date or the first of the month, whichever is later. Copy punches from the register."],
       ["Dates","Use YYYY-MM-DD. Times: HH:MM in 24-hour format."],
-      ["Out Date","Leave blank for same-day work. Enter the next date for overnight work."],
+      ["Out Date","Leave blank for same-day work. Enter the actual end date for overnight work; extended shifts are flagged."], ["Break override","Optional Break Start / Break End and date columns override the normal 13:00–14:00 break for that shift. Leave all blank for the normal schedule."],
       ["Status","Present, Absent, Paid Leave, Unpaid Leave, Weekly Off, Public Holiday."],
       ["Blank rows","Ignored, never treated as absence. Use Absent explicitly."],
       ["Normal schedule","08:00–17:00. Fixed break 13:00–14:00. Sunday weekly off."],
@@ -4360,11 +4360,11 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
       if(status==="Present"&&!start){fail("Present requires both punch times");return;}
       if(start){
         const duration=(Date.parse(out+"T"+end+":00Z")-Date.parse(date+"T"+start+":00Z"))/60000;
-        if(!out||!Number.isFinite(duration)||duration<=0||duration>960){fail("punch-out must follow punch-in within 16 hours; use Out Date for overnight work");return;}
+        if(!out||!Number.isFinite(duration)||duration<=0||duration>2880){fail("punch-out must follow punch-in within 48 hours; use Out Date for overnight work. Extended shifts remain flagged for review");return;}
       }
-      parsed.push({worker_id:String(worker.id),employee_code:String(worker.employee_id),name:worker.name,date,punch_in:start,punch_out:end,out_date:out,status,remarks:String(r[7] || "").slice(0,500),compensation:""});
+      const extra={}; const column=label=>rows[0].findIndex(h=>String(h).trim().toLowerCase()===label.toLowerCase()); const cell=label=>{const i=column(label);return i<0?"":r[i] ?? "";}; if(["Break Start","Break End","Break Date","Break End Date"].some(label=>String(cell(label)).trim()!=="")){ const bs=normaliseTime(cell("Break Start")),be=normaliseTime(cell("Break End")); const bd=String(cell("Break Date")).trim()?normaliseDate(cell("Break Date")):date; let ed=String(cell("Break End Date")).trim()?normaliseDate(cell("Break End Date")):bd; if(!String(cell("Break End Date")).trim() && be && bs && be<bs)ed=new Date(Date.parse(bd+"T00:00:00Z")+86400000).toISOString().slice(0,10); const bf=Date.parse(bd+"T"+bs+":00Z"),bt=Date.parse(ed+"T"+be+":00Z"); if(!start||!bs||!be||!bd||!ed||!Number.isFinite(bf)||!Number.isFinite(bt)||bt<=bf||bf<Date.parse(date+"T"+start+":00Z")||bt>Date.parse(out+"T"+end+":00Z")){fail("break start/end must be a valid interval within the recorded shift");return;} Object.assign(extra,{break_start:bs,break_end:be,break_date:bd,break_end_date:ed}); } parsed.push({worker_id:String(worker.id),employee_code:String(worker.employee_id),name:worker.name,date,punch_in:start,punch_out:end,out_date:out,status,remarks:String(r[7] || "").slice(0,500),compensation:"",...extra});
     });
-    if(errors.length)throw new Error(errors.slice(0,12).join("\n")+(errors.length>12?"\nAnd "+(errors.length-12)+" more errors.":""));
+    const intervals=parsed.filter(e=>e.punch_in).slice().sort((a,b)=>a.worker_id.localeCompare(b.worker_id)||(a.date+a.punch_in).localeCompare(b.date+b.punch_in)); let prior=null; intervals.forEach(e=>{if(prior && prior.worker_id===e.worker_id && Date.parse(e.date+"T"+e.punch_in+":00Z")<Date.parse(prior.out_date+"T"+prior.punch_out+":00Z"))errors.push("Overlapping shifts for "+e.employee_code+" on "+e.date+". Correct the recorded times.");prior=e;}); if(errors.length)throw new Error(errors.slice(0,12).join("\n")+(errors.length>12?"\nAnd "+(errors.length-12)+" more errors.":""));
     if(!parsed.length)throw new Error("No completed attendance rows were found.");
     entries=parsed;sourceName=file.name;dirty=true;updateReview();
     message(parsed.length+" rows imported for review. Check exceptions and save the attendance draft.");
