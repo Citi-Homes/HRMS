@@ -4204,10 +4204,10 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     if (match[3]) {if(h<1||h>12)return "";h=h%12+(match[3].toUpperCase()==="PM"?12:0);}
     return h<24 && m<60 ? String(h).padStart(2,"0")+":"+String(m).padStart(2,"0") : "";
   }
-  function calculate(entry) {
+  function calculate(entry,salaryRows=state.payrollAttendanceSalaries || [],calendarRows=calendar) { const covers=(kind,date)=>calendarRows.some(c=>c.is_active && c.kind===kind && c.start_date<=date && c.end_date>=date);
     const result={normal:0,day:0,night:0,rest:0,holiday:0,worked:0,notes:[]};
     if (!entry.punch_in || !entry.punch_out) return result;
-    const salary=(state.payrollAttendanceSalaries || []).filter((s)=>String(s.employee_id)===String(entry.worker_id) && s.effective_from<=entry.date).sort((a,b)=>b.effective_from.localeCompare(a.effective_from))[0];
+    const salary=salaryRows.filter((s)=>String(s.employee_id)===String(entry.worker_id) && s.effective_from<=entry.date).sort((a,b)=>b.effective_from.localeCompare(a.effective_from))[0];
     if (!salary) result.notes.push("No effective salary");
     const eligible=Boolean(salary?.overtime_eligible);
     const ramadan=covers("Ramadan",entry.date);
@@ -4237,7 +4237,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     if((result.rest+result.holiday)>0 && !entry.compensation) result.notes.push("Choose payment or substitute day off");
     return result;
   }
-  function message(text,error=false) {
+  window.CitiPayrollAttendance={calculate}; function message(text,error=false) {
     const node=$("#paMessage");
     if(node){node.textContent=text;node.style.color=error?"#9b3029":"#455238";}
   }
@@ -4299,7 +4299,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     if(page.key!=="payroll"||!allowed())return;
     if(tab==="attendance")renderAttendance();else if(tab==="payout")renderPayout();else drawTabs();
   };
-let payoutRequest=0; async function renderPayout() { const request=++payoutRequest; $("#dashboard").innerHTML='<div id="paTabsHost"></div><div class="pa-hub"><header><h3>Payroll Payout Sheet</h3><p class="pa-note">Factory workers</p></header><section class="pa-card"><div class="pa-row"><label>Payroll month<input id="ppMonth" type="month" value="'+month+'"></label><button type="button" class="pa-primary" id="ppDownload" disabled>Download Excel</button><label>Preview size<select id="ppZoom"><option value="100">Fit width</option><option value="200">200%</option><option value="400">400%</option><option value="700">700%</option></select></label></div><p id="ppMessage" class="pa-note" role="status" aria-live="polite">Loading payout sheet…</p><div id="ppSummary" class="pa-stats"></div></section><section class="pa-card" id="ppSheet" hidden><div style="overflow:auto;max-height:75vh;border:1px solid #ddd;background:white"><img id="ppPreview" alt="Payroll payout sheet in the supplied Excel layout" style="display:block;width:100%;max-width:none;height:auto"></div><p class="pa-note">Download Excel for the original worksheet layout, formulas and checkboxes.</p></section></div>'; drawTabs(); $("#ppMonth").addEventListener("change",event=>{if(/^\d{4}-\d{2}$/.test(event.target.value)){month=event.target.value;renderPayout();}}); $("#ppZoom").addEventListener("change",event=>{$("#ppPreview").style.width=event.target.value+"%";}); try { const {data,error}=await client.from("factory_payroll_payout_sheets").select("id,month_start,filename,file_base64,preview_base64,net_total,employee_count,source_calculation_id").eq("month_start",month+"-01").order("created_at",{ascending:false}).limit(1).maybeSingle(); if(request!==payoutRequest||tab!=="payout"||!$("#ppMessage"))return; if(error)throw error; if(!data){$("#ppMessage").textContent="No payout sheet saved for this month.";return;} if(!/^[A-Za-z0-9+/=\s]+$/.test(data.file_base64)||!/^[A-Za-z0-9+/=\s]+$/.test(data.preview_base64))throw new Error("The saved sheet could not be opened."); $("#ppPreview").src="data:image/webp;base64,"+data.preview_base64; $("#ppSheet").hidden=false; const money=new Intl.NumberFormat("en-AE",{style:"currency",currency:"AED"}).format(Number(data.net_total)); $("#ppSummary").innerHTML='<span><strong>'+esc(data.employee_count)+'</strong>Team members</span><span><strong>'+esc(money)+'</strong>Net payout</span>'; $("#ppMessage").textContent="Saved payout sheet for "+month+". Amounts follow the supplied payout sheet."; const download=$("#ppDownload");download.disabled=false; download.addEventListener("click",()=>{try{const bytes=Uint8Array.from(atob(data.file_base64),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));const link=document.createElement("a");link.href=url;link.download=data.filename.replace(/[\/]/g,"_");document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){$("#ppMessage").textContent="Could not download the Excel file. Refresh and try again.";}}); const latest=await client.from("factory_payroll_calculations").select("id").eq("month_start",month+"-01").order("created_at",{ascending:false}).limit(1).maybeSingle(); if(request===payoutRequest&&tab==="payout"&&$("#ppMessage")){if(latest.error)$("#ppMessage").textContent+=" Latest calculation could not be checked.";else if(data.source_calculation_id&&latest.data?.id!==data.source_calculation_id)$("#ppMessage").textContent+=" A newer payroll calculation exists. Update the payout sheet before using it.";} }catch(error){if(request===payoutRequest&&tab==="payout"&&$("#ppMessage"))$("#ppMessage").textContent="Could not load payout sheet: "+(error.message||"Please refresh and try again.");} } function downloadTemplate() {
+let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPayout.render({month,drawTabs,active:()=>tab==="payout" && state.page==="payroll",onMonth:value=>{month=value;renderPayout();}});} function downloadTemplate() {
     if(!workers().length)throw new Error("No factory workers with a valid joining date are eligible for this month. Check Employee Master.");
     if(!window.XLSX)throw new Error("Excel tools are unavailable. Refresh and try again.");
     const rows=[[...headers,"Break Start","Break End","Break Date","Break End Date"]];
@@ -4544,7 +4544,7 @@ let payoutRequest=0; async function renderPayout() { const request=++payoutReque
     const totals={gross:round(ready.reduce((s,r)=>s+r.gross,0)),deductions:round(ready.reduce((s,r)=>s+r.deductions,0)),net:round(ready.reduce((s,r)=>s+r.net,0)),calculated:ready.length,pending:rows.length-ready.length};
     return {calculation_version:"v1",computed_at:new Date().toISOString(),inputs:source,config:JSON.parse(JSON.stringify(config)),rows,totals};
   }
-  function render() {
+  window.CitiPayrollEngine={compute,inputs,signature,config:month=>{const m=model(month);return {basis:m.basis,unpaid:m.unpaid,holiday:m.holiday,adjustments:m.adjustments};}}; window.addEventListener("factory-payout-synced",event=>{const d=event.detail;if(current?.month===d.month && !current.dirty && signature(inputs(current))===signature(d.snapshot.inputs)){const m=model(d.month);Object.assign(m,d.snapshot.config,{result:d.snapshot,loaded:true,message:"Payroll and payout sheet updated automatically."});render();}}); function render() {
     if(!current||!$("#paRows")||!allowed())return;
     const m=model(current.month);
     let panel=$("#pcCalculation");
@@ -4623,12 +4623,14 @@ let payoutRequest=0; async function renderPayout() { const request=++payoutReque
       try{
         const {data,error}=await client.from("factory_payroll_calculations").insert({month_start:current.month+"-01",snapshot:m.result}).select("id").single();
         if(error)throw error;if(!data?.id)throw new Error("The save could not be confirmed.");
-        m.message="Calculation draft saved. Earlier saved versions are preserved.";
+        m.message="Calculation draft saved. Earlier saved versions are preserved.";window.dispatchEvent(new CustomEvent("factory-payroll-saved",{detail:{month:current.month}}));
       }catch(error){m.message="Could not save the calculation draft: "+error.message;}
       finally{m.saving=false;render();}
     }
   });
 })();
 </script>
+<script src="assets/payroll-payout.js?v=auto20261214"></script>
 </body>
 </html>
+
