@@ -4291,14 +4291,15 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     if(!host){host=document.createElement("div");host.id="paTabsHost";$("#dashboard").prepend(host);}
     host.className="pa-tabs";
     host.setAttribute("role","group");host.setAttribute("aria-label","Payroll section");
-    host.innerHTML='<button type="button" data-pa-tab="salary" aria-selected="'+(tab==="salary")+'">Salary Master</button><button type="button" data-pa-tab="attendance" aria-selected="'+(tab==="attendance")+'">Monthly Payroll</button><button type="button" data-pa-tab="payout" aria-selected="'+(tab==="payout")+'">Payroll Payout Sheet</button>';
+    host.innerHTML='<button type="button" data-pa-tab="salary" aria-selected="'+(tab==="salary")+'">Salary Master</button><button type="button" data-pa-tab="attendance" aria-selected="'+(tab==="attendance")+'">Monthly Payroll</button><button type="button" data-pa-tab="payout" aria-selected="'+(tab==="payout")+'">Payroll Payout Sheet</button><button type="button" data-pa-tab="slips" aria-selected="'+(tab==="slips")+'">Salary Slips</button>';
   }
   const baseRenderTablePage=renderTablePage;
   renderTablePage=function(page) {
     baseRenderTablePage(page);
     if(page.key!=="payroll"||!allowed())return;
-    if(tab==="attendance")renderAttendance();else if(tab==="payout")renderPayout();else drawTabs();
+    if(tab==="attendance")renderAttendance();else if(tab==="payout")renderPayout();else if(tab==="slips")renderSlips();else drawTabs();
   };
+async function renderSlips(){return window.CitiSalarySlips.render({month,drawTabs,active:()=>tab==="slips"&&state.page==="payroll",onMonth:value=>{month=value;renderSlips();}});}
 let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPayout.render({month,drawTabs,active:()=>tab==="payout" && state.page==="payroll",onMonth:value=>{month=value;renderPayout();}});} function downloadTemplate() {
     if(!workers().length)throw new Error("No factory workers with a valid joining date are eligible for this month. Check Employee Master.");
     if(!window.XLSX)throw new Error("Excel tools are unavailable. Refresh and try again.");
@@ -4633,6 +4634,6 @@ let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPay
 <script src="assets/payroll-payout.js?v=auto20261214"></script><link rel="stylesheet" href="assets/dashboard-v2.css?v=readable20261216">
 <script src="assets/dashboard-compact.js?v=onepage20261216"></script>
 
+<script src="assets/salary-slips.js?v=letterhead20261216"></script>
 </body>
 </html>
-
