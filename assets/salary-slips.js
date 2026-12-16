@@ -123,7 +123,7 @@
     const selected=()=>current?.rows.find(r=>r.id===$('#psEmployee')?.value);
     const preview=async()=>{const r=selected();if(!r||!active())return;$('#psPreview').innerHTML=previewMarkup(r);$('#psPreviewCard').hidden=false;$('#psSummary').innerHTML='<span><strong>'+escape(r.name)+'</strong></span><span>Net salary: <strong>AED '+money(r.net)+'</strong></span><span>'+current.rows.length+' team members in '+monthLabel(current.month)+'</span>';status(r.rounding?'Ready. The saved payout rounding adjustment is shown separately on the slip.':'Salary slip ready to preview or download.');};
     const busy=value=>{if(!active())return;for(const id of ['#psMonth','#psEmployee','#psDownload','#psAll','#psReload'])$(id).disabled=value;};
-    $('#psMonth').addEventListener('change',e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){request++;revoke();options.onMonth(e.target.value);}});
+    $('#psMonth').addEventListener('change',e=>{if(/^\d{4}-\d{2}$/.test(e.target.value)){request++;revoke();options.onMonth(e.target.value);}else{status('Choose a valid payroll month.',true);request++;current=null;revoke();$('#psPreviewCard').hidden=true;$('#psSummary').textContent='';for(const id of ['#psEmployee','#psDownload','#psAll'])$(id).disabled=true;}});
     $('#psReload').addEventListener('click',()=>api.render(options));$('#psEmployee').addEventListener('change',()=>preview().catch(e=>status(e.message,true)));
     const download=async all=>{
       if(!active()||!current)return;const workerId=selected()?.id;busy(true);status(all?'Preparing all salary slips…':'Preparing salary slip…');
