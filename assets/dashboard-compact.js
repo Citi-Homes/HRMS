@@ -178,3 +178,200 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
   };
 })();
 
+(() => {
+  const permissionByPage = {
+    employees: 'can_view_employee_master',
+    attendance: 'can_view_attendance',
+    leave_management: 'can_manage_leave',
+    documents: 'can_view_documents',
+    tasks: 'can_manage_tasks'
+  };
+  const roleOnlyPages = new Set(['payroll', 'pc_documentation', 'access_control']);
+  const profilesByEmail = new Map();
+  const showAccess = renderAccessControlPage;
+  const buildNewProfile = accessFormPayload;
+  const buildExistingProfile = existingAccessPayload;
+  const emailKey = value => String(value || '').trim().toLowerCase();
+  const activeFields = () => visibleAccessPermissionFields.map(field => field.key);
+
+  fetchAccessProfiles = async function () {
+    const { data: profiles, error } = await client.rpc('get_admin_portal_access_profiles');
+    if (error) throw error;
+    profilesByEmail.clear();
+    profiles.forEach(profile => profilesByEmail.set(emailKey(profile.email), profile));
+    return profiles;
+  };
+
+  renderAccessControlPage = async function () {
+    const currentFields = pages.flatMap(page => {
+      const key = permissionByPage[page.key];
+      return key ? [{ key, label: page.label }] : [];
+    });
+    visibleAccessPermissionFields.splice(0, visibleAccessPermissionFields.length, ...currentFields);
+    try {
+      await showAccess();
+    } catch (error) {
+      if (state.page !== 'access_control' || !isSuperUser()) return;
+      $('#summaryCards').replaceChildren();
+      $('#dataTable').closest('.table-wrap').hidden = true;
+      $('#addRecordPanel').hidden = true;
+      $('#leavePolicyFooter').replaceChildren();
+      const status = document.createElement('p');
+      status.setAttribute('role', 'alert');
+      status.textContent = 'Could not load access profiles. ' + (error.message || 'Please try again.');
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Retry';
+      retry.addEventListener('click', () => renderAccessControlPage(), { once: true });
+      $('#pageTools').replaceChildren(status, retry);
+      return;
+    }
+    if (state.page !== 'access_control' || !isSuperUser()) return;
+
+    const form = $('#recordForm');
+    form.querySelector('[data-access-field="password"]')?.closest('label')?.remove();
+    const message = $('#accessControlMessage');
+    message.setAttribute('role', 'status');
+    const note = document.createElement('p');
+    note.className = 'form-message';
+    note.style.gridColumn = '1 / -1';
+    const restricted = pages.filter(page => roleOnlyPages.has(page.key)).map(page => page.label);
+    const dashboard = pages.find(page => page.key === 'dashboard')?.label;
+    note.textContent = [
+      dashboard && dashboard + ' is available to all active profiles.',
+      restricted.length && restricted.join(', ') + ' are available to Super Users.'
+    ].filter(Boolean).join(' ');
+    form.querySelector('.access-check-grid').before(note);
+    const requirement = document.createElement('p');
+    requirement.className = 'form-message';
+    requirement.style.gridColumn = '1 / -1';
+    requirement.textContent = 'Use the email from the team member’s existing Supabase sign-in account.';
+    form.prepend(requirement);
+    const header = $('#dataTable thead th:nth-child(6)');
+    if (header) header.textContent = 'Tab permissions';
+  };
+
+  accessFormPayload = function (form) {
+    const payload = buildNewProfile(form);
+    delete payload.password;
+    const role = form.querySelector('[data-access-field="role"]').value;
+    const displayed = activeFields();
+    for (const field of accessPermissionFields) {
+      if (!displayed.includes(field.key)) {
+        delete payload[field.key];
+        continue;
+      }
+      const checkbox = form.querySelector('[data-access-permission="' + field.key + '"]');
+      payload[field.key] = role === 'Super User' || Boolean(checkbox?.checked);
+    }
+    return payload;
+  };
+
+  existingAccessPayload = function (row) {
+    const payload = buildExistingProfile(row);
+    const previous = profilesByEmail.get(emailKey(payload.email));
+    const displayed = activeFields();
+    for (const field of accessPermissionFields) {
+      if (!displayed.includes(field.key)) payload[field.key] = Boolean(previous?.[field.key]);
+    }
+    return payload;
+  };
+
+  createAccessProfile = async function (form) {
+    const button = form.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    if (!isSuperUser()) throw new Error('Only a Super User can create access profiles.');
+    if (!client) throw new Error('HRMS could not connect. Refresh the page and try again.');
+    const payload = accessFormPayload(form);
+    if (!payload.team_member_id || !payload.team_member_name || !payload.email) {
+      throw new Error('Enter the team member ID, name, and registered email.');
+    }
+    if (profilesByEmail.has(emailKey(payload.email))) {
+      throw new Error('A profile already exists for this email. Edit it in the profile list.');
+    }
+
+    const message = $('#accessControlMessage');
+    message.classList.remove('error', 'success');
+    message.textContent = 'Saving access profile…';
+    button.disabled = true;
+    try {
+      const args = Object.fromEntries(Object.entries(payload).map(([key, value]) => ['p_' + key, value]));
+      const { error } = await client.rpc('create_admin_portal_access_profile', args);
+      if (error?.code === '23505') throw new Error('This profile already exists. Check the email and team member ID.');
+      if (error) throw error;
+      profilesByEmail.set(emailKey(payload.email), payload);
+      form.reset();
+      if (state.page === 'access_control') await renderAccessControlPage();
+      if (state.page !== 'access_control') return;
+      const status = $('#accessControlMessage');
+      if (status && !$('#addRecordPanel').hidden) {
+        status.textContent = 'Access profile saved for ' + payload.email + '.';
+        status.classList.add('success');
+      } else {
+        const notice = document.createElement('p');
+        notice.setAttribute('role', 'status');
+        notice.textContent = 'Access profile saved. Retry to refresh the list.';
+        $('#pageTools').prepend(notice);
+      }
+    } finally {
+      button.disabled = false;
+    }
+  };
+
+  updateAccessProfile = async function (row, button) {
+    if (button?.disabled) return;
+    if (!isSuperUser()) throw new Error('Only a Super User can update access profiles.');
+    if (!client) throw new Error('HRMS could not connect. Refresh the page and try again.');
+    const payload = existingAccessPayload(row);
+    const email = emailKey(payload.email);
+    const previous = profilesByEmail.get(email);
+    if (!previous) throw new Error('This profile is missing from the current list. Reopen Access Control and try again.');
+    const isOwnProfile = email === emailKey(normalizedEmail());
+    if (isOwnProfile && (payload.role !== 'Super User' || !payload.is_active)) {
+      throw new Error('Your own profile must stay active with Super User access while signed in.');
+    }
+    const label = button?.textContent || 'Save Access';
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Saving…';
+    }
+    let saved = false;
+    try {
+      const rpcPayload = Object.fromEntries(Object.entries(payload).map(([key, value]) => ['p_' + key, value]));
+      const rpc = await client.rpc('update_admin_portal_user_access', rpcPayload);
+      if (rpc.error) throw rpc.error;
+      profilesByEmail.set(email, { ...previous, ...payload });
+      if (isOwnProfile) {
+        state.portalUser = { ...state.portalUser, ...payload };
+        renderShell();
+      }
+      if (previous.is_active !== payload.is_active || previous.role !== payload.role) {
+        const profiles = [...profilesByEmail.values()];
+        const totals = [
+          profiles.filter(profile => profile.is_active !== false).length,
+          profiles.filter(profile => profile.role === 'Super User').length,
+          profiles.filter(profile => profile.role !== 'Super User').length
+        ];
+        if (state.page === 'access_control') {
+          $('#summaryCards').querySelectorAll('.metric-card strong').forEach((value, index) => {
+            value.textContent = totals[index];
+          });
+        }
+      }
+      saved = true;
+      if (button) {
+        button.textContent = 'Saved';
+        window.setTimeout(() => {
+          button.disabled = false;
+          button.textContent = label;
+        }, 900);
+      }
+    } finally {
+      if (!saved && button) {
+        button.disabled = false;
+        button.textContent = label;
+      }
+    }
+  };
+})();
+
