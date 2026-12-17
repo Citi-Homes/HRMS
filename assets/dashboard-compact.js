@@ -10,6 +10,9 @@
   const iso = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v||'')) ? String(v) : '';
   const norm = v => String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
   const factory = e => /factory|team member/i.test(e.employee_category||'');
+  const viewerMode = () => Boolean(state.session && !isSuperUser() && isViewer());
+  let viewerHeadcount = null;
+  let viewerHeadcountOwner = null;
   const permitted = table => Boolean(state.session && canViewTable(table));
   const visible = (t,rows) => (rows||[]).filter(r=>rowVisibleByHierarchy(t,r));
   const pageAllowed = key => {const p=pages.find(p=>p.key===key);return p&&canViewPage(p);};
@@ -31,6 +34,7 @@
   renderShell = function(){
     baseShell();
     const signedIn = Boolean(state.session);
+    if (viewerHeadcountOwner !== state.session?.user?.id) viewerHeadcount = null;
     document.body.classList.toggle('payroll-mode', signedIn && ['payroll', 'factory_salary_slips'].includes(state.page));
     document.body.classList.toggle('access-control-mode', signedIn && state.page === 'access_control');
     if (state.page !== 'access_control' || !signedIn) {
@@ -65,6 +69,10 @@
     const jobs=['employees','leave_management','documents','tasks'].filter(permitted).map(async t=>{
       try{next[t]=await rows(t);}catch{next.errors.push(t);next[t]=[];}
     });
+    if (viewerMode()) jobs.push(client.rpc('get_hrms_viewer_headcount', {p_month:month+'-01'}).then(({data,error}) => {
+      if (error || !data) next.errors.push('headcount');
+      else next.headcount = data;
+    }).catch(()=>next.errors.push('headcount')));
     if(pageAllowed('payroll')){
       const months=[previous(month)+'-01',month+'-01'];
       jobs.push(Promise.all([
@@ -75,6 +83,10 @@
     }
     await Promise.all(jobs);
     if(ticket!==generation||user!==state.session?.user?.id)return;
+    if (viewerMode()) {
+      viewerHeadcountOwner = user;
+      viewerHeadcount = next.headcount || null;
+    }
     if(permitted('employees'))state.rows.employees=next.employees||[];
     for(const t of ['employees','leave_management','documents','tasks'])if(next[t])next[t]=visible(t,next[t]);
     payload=next;
@@ -118,17 +130,83 @@
       let due=iso(t.due_date);if(!due){const ordinal=String(t.due_date||'').match(/^(\d{1,2})(?:st|nd|rd|th)\s+of\s+every\s+month$/i);if(ordinal)due=now.slice(0,7)+'-'+ordinal[1].padStart(2,'0');}return due&&due<now;
     });
     const name=$('#roleLabel')?.textContent||'Team Member';
-    const metrics=[['Total Employees',active.length,'employees'],['Internal Staff',staff.length,'employees'],['Factory Workers',team.length,'employees'],[month===now.slice(0,7)?'New Joiners This Month':'New Joiners · '+monthName(month),joiners.length,'join']];
+    const counts = viewerMode()
+      ? viewerHeadcount || {total:'—',staff:'—',factory:'—',joiners:'—'}
+      : {total:active.length,staff:staff.length,factory:team.length,joiners:joiners.length};
+    const metrics=[['Total Employees',counts.total,'employees'],['Internal Staff',counts.staff,'employees'],['Factory Workers',counts.factory,'employees'],[month===now.slice(0,7)?'New Joiners This Month':'New Joiners · '+monthName(month),counts.joiners,'join']];
+    const total = Number(counts.total) || 0;
+    const missingHeadcount = viewerMode() ? !viewerHeadcount : payload.errors?.includes('employees');
+    const ownRow = viewerMode() && emps.find(row=>ownsEmployee(row));
     const issue=(key,count,label)=>pageAllowed(key)?`<button class="dh-attention-row" data-dh-page="${key}"><span class="dh-small-icon">${icon(key)}</span><span><b>${count}</b> ${esc(label)}</span>${icon('arrow')}</button>`:'';
     $('#dashboard').innerHTML=`<div class="dh-dashboard"><div class="dh-heading"><div><p class="dh-eyebrow">PEOPLE & CULTURE</p><h1>Welcome, ${esc(name.split(' ')[0])}</h1><p>Your people and operations at a glance.</p></div><div class="dh-period"><span>${new Date(now+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span><label for="dhMonth">Reporting month<select id="dhMonth">${Array.from({length:16},(_,i)=>{const d=new Date(now.slice(0,7)+'-02T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+3-i);const m=d.toISOString().slice(0,7);return `<option value="${m}" ${m===month?'selected':''}>${monthName(m)}</option>`;}).join('')}</select></label></div></div>
     ${payload.errors?.length||payload.payrollError?'<p class="dh-notice" role="status">Some dashboard information could not be loaded. Refresh to try again; unavailable counts show —.</p>':''}
-    ${permitted('employees')?`<div class="dh-metrics">${metrics.map(([label,count,k])=>`<div class="dh-glass dh-metric"><span class="dh-icon">${icon(k)}</span><span>${esc(label)}</span><strong>${payload.errors?.includes('employees')?'—':count}</strong></div>`).join('')}</div>`:''}
+    ${(viewerMode()||permitted('employees'))?`<div class="dh-metrics">${metrics.map(([label,count,k])=>`<div class="dh-glass dh-metric"><span class="dh-icon">${icon(k)}</span><span>${esc(label)}</span><strong>${missingHeadcount?'—':count}</strong></div>`).join('')}</div>`:''}
+    ${ownRow?`<section class="dh-glass dh-overview"><div class="dh-section-heading"><h3>My Employee Record</h3>${link('employees','Open Employee Master')}</div><p><strong>${esc(ownRow.name)}</strong> · ${esc(ownRow.employee_id)}</p><p>${esc(ownRow.designation||'')}${ownRow.department?' · '+esc(ownRow.department):''}</p></section>`:''}
     ${pageAllowed('payroll')?`<section class="dh-section"><div class="dh-section-heading"><h3>Payroll Overview</h3>${link('payroll','Open Payroll')}</div><div class="dh-payroll-grid">${payrollCard(previous(month),false)}${payrollCard(month,true)}</div></section>`:''}
     ${permitted('leave_management')?`<section class="dh-glass dh-leave"><div class="dh-section-heading"><div><h3>Upcoming Leave</h3><p>${esc(monthName(month))} · Approved leave</p></div>${link('leave_management','View Leave Management')}</div>${payload.errors?.includes('leave_management')?'<p class="dh-notice">Leave information unavailable.</p>':`<div class="dh-leave-grid">${leavePanel('Internal Staff',upcoming.filter(l=>l.isFactory===false))}${leavePanel('Factory Team Members',upcoming.filter(l=>l.isFactory===true))}</div>${upcoming.some(l=>l.isFactory===null)?'<p class="dh-footnote">Some leave records need an employee category. View Leave Management for all records.</p>':''}`}</section>`:''}
     <div class="dh-bottom-grid"><section class="dh-glass dh-attention"><div class="dh-section-heading"><h3>Attention Required</h3><span class="dh-subtle">As of today</span></div>${issue('documents',payload.errors?.includes('documents')?'—':docs.size,'documents due / expired')}${issue('leave_management',payload.errors?.includes('leave_management')?'—':pending.length,'pending leave requests')}${issue('employees',payload.errors?.includes('employees')?'—':probation.length,'probation reviews · 30 days')}${issue('tasks',payload.errors?.includes('tasks')?'—':overdue.length,'overdue P&C tasks')}</section>
-    ${permitted('employees')?`<section class="dh-glass dh-overview"><div class="dh-section-heading"><h3>Employee Overview</h3>${link('employees','View All')}</div><div class="dh-distribution"><div class="dh-donut" role="img" aria-label="${staff.length} Internal Staff, ${team.length} Factory Workers, ${active.length} total" style="--staff:${active.length?staff.length/active.length*100:0}%;--team:${active.length?(staff.length+team.length)/active.length*100:0}%"><span><strong>${payload.errors?.includes('employees')?'—':active.length}</strong><small>Employees</small></span></div><div class="dh-legend"><span><i></i>Internal Staff<b>${staff.length}</b></span><span><i></i>Factory Workers<b>${team.length}</b></span>${active.length-staff.length-team.length>0?`<span><i></i>Other / unassigned<b>${active.length-staff.length-team.length}</b></span>`:''}</div></div><div class="dh-probation"><h4>Probation Reviews</h4><p><strong>${payload.errors?.includes('employees')?'—':probation.length}</strong> due in the next 30 days</p>${link('employees','Review')}</div></section>`:''}</div>
+    ${permitted('employees')?`<section class="dh-glass dh-overview"><div class="dh-section-heading"><h3>Employee Overview</h3>${link('employees','View All')}</div><div class="dh-distribution"><div class="dh-donut" role="img" aria-label=" ${counts.staff} Internal Staff, ${counts.factory} Factory Workers, ${counts.total} total" style="--staff: ${total?Number(counts.staff)/total*100:0}%;--team:${total?(Number(counts.staff)+Number(counts.factory))/total*100:0}%"><span><strong>${missingHeadcount?'—':counts.total}</strong><small>Employees</small></span></div><div class="dh-legend"><span><i></i>Internal Staff<b>${counts.staff}</b></span><span><i></i>Factory Workers<b>${counts.factory}</b></span>${total-Number(counts.staff)-Number(counts.factory)>0?`<span><i></i>Other / unassigned<b>${total-Number(counts.staff)-Number(counts.factory)}</b></span>`:''}</div></div><div class="dh-probation"><h4>Probation Reviews</h4><p><strong>${payload.errors?.includes('employees')?'—':probation.length}</strong> due in the next 30 days</p>${link('employees','Review')}</div></section>`:''}</div>
     <section class="dh-quick"><h3>Quick Actions</h3><div>${pageAllowed('employees')&&canEditTable('employees')?`<button class="dh-add" data-dh-add>${icon('plus')}Add Employee</button>`:''}${link('employees','Employee Master')}${link('leave_management','Leave Management')}${link('tasks','P&C Task Calendar')}<button class="dh-link" data-dh-refresh>${icon('attendance')}Refresh Dashboard</button></div></section></div>`;
   };
+
+  const employeeCode = value => String(value || '').trim().toLowerCase();
+  const ownsEmployee = row => Boolean(employeeCode(state.portalUser?.team_member_id)) &&
+    employeeCode(row?.employee_id) === employeeCode(state.portalUser.team_member_id);
+
+  const previousVisibility = rowVisibleByHierarchy;
+  rowVisibleByHierarchy = function (table, row) {
+    if (!viewerMode()) return previousVisibility(table, row);
+    if (table === 'employees') return ownsEmployee(row) || row.employee_category === 'Team Members (Factory Workers)';
+    if (table === 'documents' || table === 'leave_management') return true; // Supabase supplies only the viewer's own rows.
+    return previousVisibility(table, row);
+  };
+
+  const previousEmployee = currentUserEmployee;
+  currentUserEmployee = function () {
+    return viewerMode() ? (state.rows.employees || []).find(ownsEmployee) : previousEmployee();
+  };
+
+  const previousViewTable = canViewTable;
+  canViewTable = function (table) {
+    if (table === 'employees' && viewerMode()) return true;
+    return previousViewTable(table);
+  };
+
+  const previousTable = renderTablePage;
+  renderTablePage = function (page) {
+    previousTable(page);
+    if (page.table !== 'employees' || !viewerMode()) return;
+    const headcount = viewerHeadcount || {total:'—',staff:'—',factory:'—'};
+    $('#summaryCards').innerHTML = metric('All Employees', headcount.total) +
+      metric('Internal Staff', headcount.staff) + metric('Factory Workers', headcount.factory);
+    const ownFilter = $('[data-employee-category="Internal Staff"]');
+    if (ownFilter) {
+      if ((state.rows.employees || []).some(row => ownsEmployee(row) && row.employee_category === 'Internal Staff')) {
+        ownFilter.textContent = 'My Employee Record';
+      } else {
+        ownFilter.remove();
+      }
+    }
+    const info = document.createElement('span');
+    info.className = 'viewer-notice';
+    info.textContent = 'Read-only access to your employee record and factory worker records.';
+    $('#pageTools').append(info);
+  };
+
+  const previousPageData = ensurePageData;
+  ensurePageData = async function (page, options) {
+    await previousPageData(page, options);
+    if (page.table !== 'employees' || !viewerMode() || viewerHeadcount) return;
+    const user = state.session?.user?.id;
+    try {
+      const { data, error } = await client.rpc('get_hrms_viewer_headcount', {p_month:month+'-01'});
+      if (!error && data && user === state.session?.user?.id) {
+        viewerHeadcountOwner = user;
+        viewerHeadcount = data;
+      }
+    } catch {}
+  };
+
   document.addEventListener('change',async e=>{if(e.target.id!=='dhMonth')return;month=e.target.value;await loadDashboardData();renderDashboard();});
   document.addEventListener('click',async e=>{
     const route=e.target.closest('[data-dh-page]');if(route){await showPage(route.dataset.dhPage);return;}
@@ -493,4 +571,5 @@ function changeHrmsPassword() {
   button.addEventListener('click', changeHrmsPassword);
   actions.insertBefore(button, document.querySelector('#refreshButton'));
 })();
+
 
