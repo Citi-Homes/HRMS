@@ -31,6 +31,17 @@
     baseShell();
     const signedIn = Boolean(state.session);
     document.body.classList.toggle('payroll-mode', signedIn && state.page === 'payroll');
+    document.body.classList.toggle('access-control-mode', signedIn && state.page === 'access_control');
+    if (state.page !== 'access_control' || !signedIn) {
+      const tableWrap = document.getElementById('dataTable')?.closest('.table-wrap');
+      if (tableWrap?.getAttribute('aria-label') === 'Access profiles') {
+        tableWrap.removeAttribute('aria-label');
+        tableWrap.removeAttribute('tabindex');
+        const panel = document.getElementById('addRecordPanel');
+        delete panel.dataset.accessLayout;
+        panel.querySelector('summary').textContent = 'Add new record';
+      }
+    }
     document.body.classList.toggle('dashboard-mode', signedIn);
     document.querySelector('#dhProfile')?.remove();
     if(!signedIn)return;
@@ -138,5 +149,34 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
   document.head.append(style);
   document.body.style.setProperty('--hrms-showroom-image', 'url("' + showroomUrl.href + '")');
   document.body.classList.add('hrms-showroom');
+})();
+
+
+(() => {
+  const style = document.createElement('style');
+  style.id = 'citi-access-control-layout';
+  style.textContent = "/* Access Control fits the workspace while long profile lists scroll inside their panel. */\nbody.hrms-showroom.access-control-mode #tablePage:not([hidden]) {\n  display: grid;\n  grid-template-rows: auto auto minmax(0, 1fr);\n  grid-template-columns: minmax(0, 1fr);\n  gap: 12px;\n  margin: 0;\n  min-width: 0;\n}\nbody.access-control-mode #summaryCards {\n  display: grid;\n  grid-row: 1;\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 10px;\n  margin: 0;\n}\nbody.access-control-mode #summaryCards .metric-card {\n  padding: 12px 14px;\n  min-width: 0;\n}\nbody.access-control-mode #summaryCards .metric-card strong {\n  margin-top: 4px;\n  font-size: 25px;\n}\nbody.access-control-mode #pageTools:empty,\nbody.access-control-mode #leavePolicyFooter:empty { display: none; }\nbody.access-control-mode #addRecordPanel {\n  grid-row: 2;\n  min-width: 0;\n  margin: 0;\n  padding: 0;\n  border-radius: 14px;\n}\nbody.access-control-mode #addRecordPanel summary {\n  padding: 11px 14px;\n  color: #255442;\n  font-size: 14px;\n}\nbody.access-control-mode #recordForm {\n  grid-template-columns: repeat(3, minmax(0, 1fr));\n  gap: 10px 14px;\n  margin: 0;\n  padding: 0 14px 14px;\n}\nbody.access-control-mode #recordForm > label { min-width: 0; }\nbody.access-control-mode #recordForm .access-check-grid {\n  grid-column: 1 / -1;\n  grid-template-columns: repeat(auto-fit,minmax(150px,1fr));\n  gap: 5px 9px;\n}\nbody.access-control-mode #recordForm .form-message {\n  grid-column: 1 / -1;\n  margin: 0;\n  min-height: 0;\n}\nbody.access-control-mode #recordForm .form-message:empty { display: none; }\nbody.access-control-mode #recordForm button[type=submit] {\n  justify-self: start;\n  background: #326a57 !important;\n  color: #fff !important;\n}\nbody.access-control-mode #tablePage > .table-wrap {\n  grid-row: 3;\n  min-height: 0;\n  min-width: 0;\n  border-radius: 14px;\n  scrollbar-gutter: stable;\n}\nbody.hrms-showroom.access-control-mode #tablePage .access-control-table {\n  min-width: 1000px !important;\n  width: 100% !important;\n  table-layout: fixed !important;\n}\nbody.access-control-mode #tablePage .access-control-table :is(th,td) {\n  padding: 8px 7px !important;\n  text-align: left !important;\n  white-space: normal !important;\n  overflow-wrap: anywhere;\n  font-size: 13px !important;\n  line-height: 1.35 !important;\n  vertical-align: middle;\n}\nbody.access-control-mode #tablePage .access-control-table th { z-index: 2; font-size: 12px !important; }\nbody.access-control-mode #tablePage .access-control-table :is(th,td):nth-child(1) { width: 5% !important; }\nbody.access-control-mode #tablePage .access-control-table :is(th,td):nth-child(2) { width: 11% !important; }\nbody.access-control-mode #tablePage .access-control-table :is(th,td):nth-child(3) { width: 16% !important; }\nbody.access-control-mode #tablePage .access-control-table :is(th,td):nth-child(4) { width: 14% !important; }\nbody.access-control-mode #tablePage .access-control-table :is(th,td):nth-child(5) { width: 12% !important; }\nbody.access-control-mode #tablePage .access-control-table :is(th,td):nth-child(6) { width: 25% !important; }\nbody.access-control-mode #tablePage .access-control-table :is(th,td):nth-child(7) { width: 7% !important; min-width: 0 !important; }\nbody.access-control-mode #tablePage .access-control-table :is(th,td):nth-child(8) { width: 10% !important; min-width: 0 !important; }\nbody.access-control-mode #tablePage .access-control-table :is(.readonly-cell,.table-select,.table-input) {\n  width: 100% !important;\n  min-width: 0 !important;\n  max-width: none !important;\n  padding: 6px !important;\n  font-size: 13px !important;\n  color: #203a30;\n}\nbody.access-control-mode #tablePage .access-control-table .table-access-grid {\n  grid-template-columns: repeat(2,minmax(0,1fr)) !important;\n  gap: 2px 8px !important;\n}\nbody.access-control-mode #tablePage .access-control-table .access-check {\n  display: flex !important;\n  align-items: center;\n  gap: 5px !important;\n  font-size: 12px !important;\n  line-height: 1.25 !important;\n}\nbody.access-control-mode #tablePage .access-control-table .access-check input[type=checkbox] {\n  accent-color: #326a57;\n  flex: 0 0 14px !important;\n  width: 14px !important;\n  height: 14px !important;\n  min-width: 14px !important;\n  min-height: 14px !important;\n  max-width: 14px !important;\n  max-height: 14px !important;\n  margin: 0 !important;\n}\nbody.access-control-mode #tablePage .access-control-table [data-save-access] {\n  min-width: 0 !important;\n  max-width: 100% !important;\n  width: auto !important;\n  height: auto !important;\n  min-height: 34px !important;\n  padding: 6px 8px !important;\n  border-radius: 9px !important;\n  background: #326a57 !important;\n  color: #fff !important;\n  font-size: 12px !important;\n}\n@media (min-width: 1000px) and (min-height: 650px) {\n  body.hrms-showroom.access-control-mode #appView:not([hidden]) { height: 100dvh; }\n  body.hrms-showroom.access-control-mode .workspace {\n    display: flex;\n    flex-direction: column;\n    height: 100%;\n    min-height: 0;\n  }\n  body.hrms-showroom.access-control-mode .workspace > .topbar { flex-shrink: 0; }\n  body.hrms-showroom.access-control-mode #tablePage:not([hidden]) { flex: 1; min-height: 0; }\n  body.access-control-mode #addRecordPanel[open] {\n    max-height: min(45dvh, 340px);\n    overflow: auto;\n  }\n  body.access-control-mode #addRecordPanel[open] summary {\n    position: sticky;\n    top: 0;\n    z-index: 1;\n    background: #f6fbf8;\n  }\n}\n@media (max-width: 999px), (max-height: 649px) {\n  body.access-control-mode #tablePage > .table-wrap { max-height: 65dvh; }\n}\n@media (max-width: 640px) {\n  body.access-control-mode #summaryCards .metric-card { padding: 8px; }\n  body.access-control-mode #summaryCards .metric-card span { font-size: 12px; }\n  body.access-control-mode #recordForm { grid-template-columns: minmax(0,1fr); }\n}\n";
+  document.head.append(style);
+
+  const renderAccess = renderAccessControlPage;
+  renderAccessControlPage = async function () {
+    const panel = document.getElementById('addRecordPanel');
+    const table = document.getElementById('dataTable');
+    const wasOpen = panel.open && panel.dataset.accessLayout === 'ready';
+
+    await renderAccess();
+    if (state.page !== 'access_control' || !isSuperUser()) return;
+
+    document.getElementById('summaryCards').className = 'summary-grid';
+    document.getElementById('pageTools').replaceChildren();
+    document.getElementById('leavePolicyFooter').replaceChildren();
+    const tableWrap = table.closest('.table-wrap');
+    tableWrap.hidden = false;
+    tableWrap.tabIndex = 0;
+    tableWrap.setAttribute('aria-label', 'Access profiles');
+    panel.querySelector('summary').textContent = 'Add access profile';
+    panel.dataset.accessLayout = 'ready';
+    panel.open = wasOpen;
+  };
 })();
 
