@@ -38,7 +38,6 @@
         tableWrap.removeAttribute('aria-label');
         tableWrap.removeAttribute('tabindex');
         const panel = document.getElementById('addRecordPanel');
-        delete panel.dataset.accessLayout;
         panel.querySelector('summary').textContent = 'Add new record';
       }
     }
@@ -162,7 +161,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
   renderAccessControlPage = async function () {
     const panel = document.getElementById('addRecordPanel');
     const table = document.getElementById('dataTable');
-    const wasOpen = panel.open && panel.dataset.accessLayout === 'ready';
+    const wasOpen = panel.open && table.closest('.table-wrap').getAttribute('aria-label') === 'Access profiles';
 
     await renderAccess();
     if (state.page !== 'access_control' || !isSuperUser()) return;
@@ -175,7 +174,6 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
     tableWrap.tabIndex = 0;
     tableWrap.setAttribute('aria-label', 'Access profiles');
     panel.querySelector('summary').textContent = 'Add access profile';
-    panel.dataset.accessLayout = 'ready';
     panel.open = wasOpen;
   };
 })();
