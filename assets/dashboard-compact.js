@@ -284,7 +284,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
     const requirement = document.createElement('p');
     requirement.className = 'form-message';
     requirement.style.gridColumn = '1 / -1';
-    requirement.textContent = 'Use the email from the team member’s existing Supabase sign-in account.';
+    requirement.textContent = 'Enter the team member’s email. HRMS links an existing sign-in or creates one with a unique temporary password.';
     form.prepend(requirement);
     const header = $('#dataTable thead th:nth-child(6)');
     if (header) header.textContent = 'Tab permissions';
@@ -336,10 +336,12 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
     message.textContent = 'Saving access profile…';
     button.disabled = true;
     try {
-      const args = Object.fromEntries(Object.entries(payload).map(([key, value]) => ['p_' + key, value]));
-      const { error } = await client.rpc('create_admin_portal_access_profile', args);
-      if (error?.code === '23505') throw new Error('This profile already exists. Check the email and team member ID.');
-      if (error) throw error;
+      const { data, error } = await client.functions.invoke('provision-hrms-sign-in', { body: { profile: payload } });
+      if (error) {
+        const response = error.context instanceof Response ? await error.context.json().catch(() => null) : null;
+        throw new Error(response?.error || 'Could not create the sign-in and profile. Try again.');
+      }
+      if (data?.temporaryPassword) showHrmsTemporaryPassword(payload.email, data.temporaryPassword);
       profilesByEmail.set(emailKey(payload.email), payload);
       form.reset();
       if (state.page === 'access_control') await renderAccessControlPage();
@@ -416,4 +418,79 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
   };
 })();
 
+function openHrmsAccountDialog(title, markup) {
+  const dialog = document.createElement('dialog');
+  dialog.setAttribute('aria-label', title);
+  dialog.style.cssText = 'width:min(460px,calc(100% - 24px));border:1px solid #fff;border-radius:18px;padding:22px;background:#f6fbf8;color:#203a30';
+  dialog.innerHTML = markup;
+  document.body.append(dialog);
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  dialog.showModal();
+  return dialog;
+}
+
+function showHrmsTemporaryPassword(email, password) {
+  const dialog = openHrmsAccountDialog('New HRMS sign-in', `
+    <h2>New HRMS sign-in</h2>
+    <p id="hrmsProvisionedEmail"></p>
+    <label>Temporary password
+      <input type="text" readonly autocomplete="off" spellcheck="false" id="hrmsTemporaryPassword">
+    </label>
+    <p>Share this password privately with the team member. They can change it after signing in.</p>
+    <form method="dialog"><button type="submit">Done</button></form>
+  `);
+  dialog.querySelector('#hrmsProvisionedEmail').textContent = email;
+  dialog.querySelector('#hrmsTemporaryPassword').value = password;
+}
+
+function changeHrmsPassword() {
+  const dialog = openHrmsAccountDialog('Change password', `
+    <h2>Change password</h2>
+    <form class="login-form">
+      <label>Current password<input name="current" type="password" autocomplete="current-password" required></label>
+      <label>New password<input name="next" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Confirm new password<input name="confirm" type="password" autocomplete="new-password" minlength="8" required></label>
+      <p class="form-message" role="status"></p>
+      <button type="submit">Save new password</button>
+      <button type="button">Close</button>
+    </form>
+  `);
+  const form = dialog.querySelector('form');
+  const status = form.querySelector('[role="status"]');
+  const submit = form.querySelector('[type="submit"]');
+  form.querySelector('[type="button"]').addEventListener('click', () => dialog.close());
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const next = form.elements.next.value;
+    if (next !== form.elements.confirm.value) {
+      status.textContent = 'The new passwords do not match.';
+      return;
+    }
+    status.textContent = 'Saving password…';
+    submit.disabled = true;
+    try {
+      const { error } = await client.auth.updateUser({ password: next, current_password: form.elements.current.value });
+      if (error) throw error;
+      form.reset();
+      status.textContent = 'Password updated.';
+    } catch (error) {
+      status.textContent = error.message || 'Could not change your password.';
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+
+(() => {
+  const actions = document.querySelector('.workspace-actions');
+  if (!actions) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = 'hrmsChangePassword';
+  button.textContent = 'Change password';
+  button.style.cssText = 'width:auto;min-height:32px;height:auto;aspect-ratio:auto;border:1px solid #fff;border-radius:11px;padding:5px 10px;background:#ffffffd9;color:#345346;font-size:13px;white-space:nowrap;margin-inline-end:6px';
+  button.addEventListener('click', changeHrmsPassword);
+  actions.insertBefore(button, document.querySelector('#refreshButton'));
+})();
 
