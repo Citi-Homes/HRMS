@@ -19,6 +19,7 @@
     attendance:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     leave_management:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 11h18m-13 5 3 3 5-5"/>',
     documents:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',
+    factory_salary_slips:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',
     payroll:'<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 10h18m-5 5h2m-11 0h4"/>',
     tasks:'<rect x="4" y="4" width="16" height="17" rx="3"/><path d="M8 3v3m8-3v3M8 12l2 2 5-5m-7 9h8"/>',
     access_control:'<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM9 12l2 2 4-4"/>',
@@ -30,7 +31,7 @@
   renderShell = function(){
     baseShell();
     const signedIn = Boolean(state.session);
-    document.body.classList.toggle('payroll-mode', signedIn && state.page === 'payroll');
+    document.body.classList.toggle('payroll-mode', signedIn && ['payroll', 'factory_salary_slips'].includes(state.page));
     document.body.classList.toggle('access-control-mode', signedIn && state.page === 'access_control');
     if (state.page !== 'access_control' || !signedIn) {
       const tableWrap = document.getElementById('dataTable')?.closest('.table-wrap');
@@ -187,6 +188,44 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
     tasks: 'can_manage_tasks'
   };
   const roleOnlyPages = new Set(['payroll', 'pc_documentation', 'access_control']);
+  const slipPermission = 'can_view_factory_salary_slips';
+  const slipPage = { key: 'factory_salary_slips', label: 'Factory Worker Salary Slips' };
+  pages.splice(Math.max(0, pages.findIndex(page => page.key === 'payroll') + 1), 0, slipPage);
+
+  const canViewPreviousPage = canViewPage;
+  canViewPage = function (page) {
+    if (page?.key === slipPage.key) {
+      return Boolean(state.session && !isSuperUser() && state.portalUser?.is_active !== false && state.portalUser?.[slipPermission]);
+    }
+    return canViewPreviousPage(page);
+  };
+
+  const showPreviousPage = showPage;
+  let slipMonth;
+  showPage = async function (key) {
+    if (key !== slipPage.key) return showPreviousPage(key);
+    if (!canViewPage(slipPage)) return showPreviousPage('dashboard');
+    if (!slipMonth) {
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai', year: 'numeric', month: '2-digit' }).format(new Date());
+      const month = new Date(today + '-01T12:00:00Z');
+      month.setUTCMonth(month.getUTCMonth() - 1);
+      slipMonth = month.toISOString().slice(0, 7);
+    }
+    state.page = key;
+    renderShell();
+    $('#tablePage').hidden = true;
+    const panel = $('#dashboard');
+    panel.hidden = false;
+    $('#pageTitle').textContent = 'Salary Slips';
+    setTopActions();
+    await window.CitiSalarySlips.render({
+      month: slipMonth,
+      readOnly: true,
+      drawTabs() {},
+      active: () => state.page === key && canViewPage(slipPage),
+      onMonth(value) { slipMonth = value; return showPage(key); }
+    });
+  };
   const profilesByEmail = new Map();
   const showAccess = renderAccessControlPage;
   const buildNewProfile = accessFormPayload;
@@ -195,7 +234,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
   const activeFields = () => visibleAccessPermissionFields.map(field => field.key);
 
   fetchAccessProfiles = async function () {
-    const { data: profiles, error } = await client.rpc('get_admin_portal_access_profiles');
+    const { data: profiles, error } = await client.rpc('get_admin_portal_access_profiles_with_slips');
     if (error) throw error;
     profilesByEmail.clear();
     profiles.forEach(profile => profilesByEmail.set(emailKey(profile.email), profile));
@@ -204,7 +243,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
 
   renderAccessControlPage = async function () {
     const currentFields = pages.flatMap(page => {
-      const key = permissionByPage[page.key];
+      const key = page.key === slipPage.key ? slipPermission : permissionByPage[page.key];
       return key ? [{ key, label: page.label }] : [];
     });
     visibleAccessPermissionFields.splice(0, visibleAccessPermissionFields.length, ...currentFields);
@@ -255,6 +294,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
     const payload = buildNewProfile(form);
     delete payload.password;
     const role = form.querySelector('[data-access-field="role"]').value;
+    payload[slipPermission] = Boolean(form.querySelector('[data-access-permission="' + slipPermission + '"]')?.checked);
     const displayed = activeFields();
     for (const field of accessPermissionFields) {
       if (!displayed.includes(field.key)) {
@@ -269,6 +309,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
 
   existingAccessPayload = function (row) {
     const payload = buildExistingProfile(row);
+    payload[slipPermission] = Boolean(row.querySelector('[data-existing-access-permission="' + slipPermission + '"]')?.checked);
     const previous = profilesByEmail.get(emailKey(payload.email));
     const displayed = activeFields();
     for (const field of accessPermissionFields) {
@@ -374,4 +415,5 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
     }
   };
 })();
+
 
