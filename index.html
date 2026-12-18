@@ -3336,6 +3336,13 @@ document.addEventListener("change", async (event) => {
   if (!client) return;
   const loginForm = $("#loginForm");
   $("#loginMessage").insertAdjacentHTML("beforebegin", `<button id="forgotPasswordButton" type="button" class="ghost-button">Forgot password?</button>`);
+  loginForm.insertAdjacentHTML("afterend", `<form id="passwordRequestForm" class="login-form" hidden>
+    <h2>Forgot your password?</h2>
+    <label>Registered email<input id="passwordRequestEmail" type="email" autocomplete="email" placeholder="name@citihomes.ae" required></label>
+    <button type="submit">Send reset email</button>
+    <p id="passwordRequestMessage" class="form-message" role="status" aria-live="polite"></p>
+    <button id="cancelPasswordRequest" type="button" class="ghost-button">Back to login</button>
+  </form>`);
   loginForm.insertAdjacentHTML("afterend", `<form id="passwordRecoveryForm" class="login-form" hidden>
     <h2>Reset your password</h2>
     <label>New password<input id="recoveryPassword" type="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required></label>
@@ -3361,6 +3368,7 @@ document.addEventListener("change", async (event) => {
       $("#appView").hidden = true;
       $("#loginView").hidden = false;
       loginForm.hidden = true;
+      $("#passwordRequestForm").hidden = true;
       form.hidden = false;
       recoveryReady = Boolean(session) && !error && !linkError;
       submit.disabled = !recoveryReady;
@@ -3369,23 +3377,44 @@ document.addEventListener("change", async (event) => {
     client.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") window.setTimeout(() => showRecovery(session), 0);
     });
-    $("#forgotPasswordButton").addEventListener("click", async () => {
-      const emailInput = $("#username");
-      if (!emailInput.value.trim() || !emailInput.reportValidity()) {
-        $("#loginMessage").textContent = "Enter your registered email address first.";
-        return;
-      }
-      const button = $("#forgotPasswordButton");
-      button.disabled = true;
-      $("#loginMessage").textContent = "Sending password-reset email...";
+    const requestForm = $("#passwordRequestForm");
+    const requestEmail = $("#passwordRequestEmail");
+    const requestMessage = $("#passwordRequestMessage");
+    const requestButton = requestForm.querySelector('button[type="submit"]');
+    let requestVersion = 0;
+    $("#forgotPasswordButton").addEventListener("click", () => {
+      requestEmail.value = $("#username").value.trim();
+      requestMessage.textContent = "";
+      loginForm.hidden = true;
+      requestForm.hidden = false;
+      requestEmail.focus();
+    });
+    $("#cancelPasswordRequest").addEventListener("click", () => {
+      requestVersion++;
+      requestButton.disabled = false;
+      requestForm.hidden = true;
+      loginForm.hidden = false;
+      $("#username").focus();
+    });
+    requestForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (requestButton.disabled || !requestForm.reportValidity()) return;
+      const version = ++requestVersion;
+      requestButton.disabled = true;
+      requestMessage.textContent = "Requesting a reset email…";
       try {
-        const { error } = await client.auth.resetPasswordForEmail(emailInput.value.trim(), { redirectTo: window.location.origin + window.location.pathname });
+        const redirectTo = new URL("/HRMS/", window.location.origin).href;
+        const { error } = await client.auth.resetPasswordForEmail(requestEmail.value.trim(), { redirectTo });
         if (error) throw error;
-        $("#loginMessage").textContent = "Check your inbox and junk folder. Open the newest reset email once to choose a new password.";
+        if (version === requestVersion) requestMessage.textContent =
+          "If this email is registered, a reset link has been requested. Check your inbox, junk folder, and email quarantine. Open the newest link.";
       } catch (error) {
-        $("#loginMessage").textContent = error.message || "Could not send the reset email. Please try again.";
+        if (version !== requestVersion) return;
+        requestMessage.textContent = error.status === 429
+          ? "Too many reset requests. Wait a few minutes before trying again."
+          : (error.message || "Could not request the reset email. Please try again.");
       } finally {
-        button.disabled = false;
+        if (version === requestVersion) requestButton.disabled = false;
       }
     });
     form.addEventListener("submit", async (event) => {
@@ -4637,5 +4666,6 @@ let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPay
 <script src="assets/salary-slips.js?v=letterhead20261216"></script>
 </body>
 </html>
+
 
 
