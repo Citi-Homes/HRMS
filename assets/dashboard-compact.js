@@ -35,7 +35,7 @@
     baseShell();
     const signedIn = Boolean(state.session);
     if (viewerHeadcountOwner !== state.session?.user?.id) viewerHeadcount = null;
-    document.body.classList.toggle('payroll-mode', signedIn && ['payroll', 'factory_salary_slips'].includes(state.page));
+    document.body.classList.toggle('payroll-mode', signedIn && ['payroll', 'factory_salary_slips', 'monthly_timesheet'].includes(state.page));
     document.body.classList.toggle('access-control-mode', signedIn && state.page === 'access_control');
     if (state.page !== 'access_control' || !signedIn) {
       const tableWrap = document.getElementById('dataTable')?.closest('.table-wrap');
@@ -267,11 +267,16 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
   };
   const roleOnlyPages = new Set(['payroll', 'pc_documentation', 'access_control']);
   const slipPermission = 'can_view_factory_salary_slips';
+  const timesheetPermission = 'can_view_monthly_timesheet';
+  const timesheetPage = { key: 'monthly_timesheet', label: 'Monthly Timesheet' };
   const slipPage = { key: 'factory_salary_slips', label: 'Factory Worker Salary Slips' };
-  pages.splice(Math.max(0, pages.findIndex(page => page.key === 'payroll') + 1), 0, slipPage);
+  pages.splice(Math.max(0, pages.findIndex(page => page.key === 'payroll') + 1), 0, slipPage, timesheetPage);
 
   const canViewPreviousPage = canViewPage;
   canViewPage = function (page) {
+    if (page?.key === timesheetPage.key) {
+      return Boolean(state.session && !isSuperUser() && state.portalUser?.is_active && state.portalUser?.[timesheetPermission]);
+    }
     if (page?.key === slipPage.key) {
       return Boolean(state.session && !isSuperUser() && state.portalUser?.is_active !== false && state.portalUser?.[slipPermission]);
     }
@@ -279,8 +284,25 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
   };
 
   const showPreviousPage = showPage;
+  const todayForTimesheet = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Dubai', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date()).slice(0, 7);
   let slipMonth;
+  let timesheetMonth;
   showPage = async function (key) {
+    if (key === timesheetPage.key) {
+      if (!canViewPage(timesheetPage)) return showPreviousPage('dashboard');
+      timesheetMonth ||= todayForTimesheet();
+      state.page = key;
+      renderShell();
+      $('#tablePage').hidden = true;
+      $('#dashboard').hidden = false;
+      $('#pageTitle').textContent = timesheetPage.label;
+      setTopActions();
+      window.renderPayrollTimesheet(timesheetMonth, value => {
+        timesheetMonth = value;
+        return showPage(key);
+      });
+      return;
+    }
     if (key !== slipPage.key) return showPreviousPage(key);
     if (!canViewPage(slipPage)) return showPreviousPage('dashboard');
     if (!slipMonth) {
@@ -312,7 +334,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
   const activeFields = () => visibleAccessPermissionFields.map(field => field.key);
 
   fetchAccessProfiles = async function () {
-    const { data: profiles, error } = await client.rpc('get_admin_portal_access_profiles_with_slips');
+    const { data: profiles, error } = await client.rpc('get_hrms_access_profiles');
     if (error) throw error;
     profilesByEmail.clear();
     profiles.forEach(profile => profilesByEmail.set(emailKey(profile.email), profile));
@@ -321,7 +343,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
 
   renderAccessControlPage = async function () {
     const currentFields = pages.flatMap(page => {
-      const key = page.key === slipPage.key ? slipPermission : permissionByPage[page.key];
+      const key = page.key === timesheetPage.key ? timesheetPermission : page.key === slipPage.key ? slipPermission : permissionByPage[page.key];
       return key ? [{ key, label: page.label }] : [];
     });
     visibleAccessPermissionFields.splice(0, visibleAccessPermissionFields.length, ...currentFields);
@@ -373,6 +395,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
     delete payload.password;
     const role = form.querySelector('[data-access-field="role"]').value;
     payload[slipPermission] = Boolean(form.querySelector('[data-access-permission="' + slipPermission + '"]')?.checked);
+    payload[timesheetPermission] = Boolean(form.querySelector('[data-access-permission="' + timesheetPermission + '"]')?.checked);
     const displayed = activeFields();
     for (const field of accessPermissionFields) {
       if (!displayed.includes(field.key)) {
@@ -388,6 +411,7 @@ document.head.appendChild(Object.assign(document.createElement("style"), { id: "
   existingAccessPayload = function (row) {
     const payload = buildExistingProfile(row);
     payload[slipPermission] = Boolean(row.querySelector('[data-existing-access-permission="' + slipPermission + '"]')?.checked);
+    payload[timesheetPermission] = Boolean(row.querySelector('[data-existing-access-permission="' + timesheetPermission + '"]')?.checked);
     const previous = profilesByEmail.get(emailKey(payload.email));
     const displayed = activeFields();
     for (const field of accessPermissionFields) {
@@ -571,5 +595,6 @@ function changeHrmsPassword() {
   button.addEventListener('click', changeHrmsPassword);
   actions.insertBefore(button, document.querySelector('#refreshButton'));
 })();
+
 
 
