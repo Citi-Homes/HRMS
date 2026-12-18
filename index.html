@@ -2062,186 +2062,133 @@ document.addEventListener("change", async (event) => {
 </script>
 <script>
 (function () {
-  if (window.__citiHomesAttendanceHubPatch) return;
-  window.__citiHomesAttendanceHubPatch = true;
-  const ATTENDANCE_PORTAL_EMBED_URL = "https://citi-homes.github.io/Attendance.Portal/admin.html";
-  const ATTENDANCE_PORTAL_FALLBACK_URL = "https://citi-homes.github.io/Attendance.Portal/index.html";
-  const ATTENDANCE_SUPABASE_URL = "https://mnfrbyzdubsgnhxrzuxx.supabase.co";
-  const ATTENDANCE_SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1uZnJieXpkdWJzZ25oeHJ6dXh4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODIyODUxMjQsImV4cCI6MjA5Nzg2MTEyNH0.XCVsDFy6-DDBEh847kH2AxfsCaxiFVFK-JZnxo6xPSI";
-  function installAttendanceHubStyles() {
-    if (document.getElementById("attendanceHubStyles")) return;
-    const style = document.createElement("style");
-    style.id = "attendanceHubStyles";
-    style.textContent = `
-      .attendance-hub-grid { display: grid; grid-template-columns: minmax(360px, 1.1fr) minmax(420px, .9fr); gap: 18px; width: 100%; align-items: stretch; }
-      .attendance-panel { padding: 18px; border: 1px solid rgba(255,255,255,.72); border-radius: 20px; background: linear-gradient(135deg, rgba(255,255,255,.46), rgba(255,255,255,.18)); box-shadow: 0 18px 45px rgba(31,27,20,.12), inset 0 1px 0 rgba(255,255,255,.82); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%); }
-      .attendance-panel-head { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; margin-bottom:14px; }
-      .attendance-panel-title { margin:0; font-size:18px; font-weight:800; color:#252525; }
-      .attendance-panel-note { margin:5px 0 0; color:#6f6a61; font-size:13px; line-height:1.35; }
-      .attendance-portal-frame { width:100%; min-height:520px; border:1px solid rgba(255,255,255,.72); border-radius:18px; background:rgba(255,255,255,.42); box-shadow: inset 0 0 0 1px rgba(255,255,255,.28); }
-      .attendance-controls { display:grid; grid-template-columns: 1fr 1fr; gap:12px; margin-bottom:14px; }
-      .attendance-controls label { display:grid; gap:6px; color:#6f6a61; font-weight:800; font-size:12px; text-transform:uppercase; letter-spacing:.03em; }
-      .attendance-controls input, .attendance-controls select { min-height:42px; border-radius:14px; border:1px solid rgba(87,80,65,.18); background:rgba(255,255,255,.72); padding:0 13px; font:inherit; color:#252525; outline:none; }
-      .attendance-action-row { display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 2px; }
-      .attendance-action-row .pill { min-width:160px; justify-content:center; }
-      .attendance-status-line { min-height:22px; color:#6a7b58; font-weight:800; font-size:13px; margin-top:10px; }
-      #payrollAttendanceTable.attendance-timesheet-table { table-layout:auto; min-width:980px; }
-      #payrollAttendanceTable.attendance-timesheet-table th, #payrollAttendanceTable.attendance-timesheet-table td { white-space:nowrap; padding:12px 14px; }
-      #payrollAttendanceTable.attendance-timesheet-table td:nth-child(2), #payrollAttendanceTable.attendance-timesheet-table th:nth-child(2) { min-width:220px; }
-      @media (max-width: 1100px) { .attendance-hub-grid { grid-template-columns:1fr; } .attendance-portal-frame { min-height:440px; } }
-    `;
-    document.head.appendChild(style);
-  }
-  function monthBounds(monthValue) {
-    const value = monthValue || new Date().toISOString().slice(0, 7);
-    const [year, month] = value.split("-").map(Number);
-    const end = new Date(Date.UTC(year, month, 1));
-    return { value, start: value + "-01", end: end.toISOString().slice(0, 10) };
-  }
-  function normalizeAttendanceDate(row) {
-    const direct = String(row.record_date || "").trim();
-    if (/^\d{4}-\d{2}-\d{2}/.test(direct)) return direct.slice(0, 10);
-    const raw = String(row.punch_in || row.punch_out || "").split("·")[0].trim();
-    if (!raw) return "";
-    const parsed = new Date(raw);
-    if (Number.isNaN(parsed.getTime())) return "";
-    return parsed.toISOString().slice(0, 10);
-  }
-  function timeMinutes(value) {
-    const raw = String(value || "").trim();
-    if (!raw) return null;
-    const timePart = raw.includes("·") ? raw.split("·").pop().trim() : raw;
-    const match = timePart.match(/(\d{1,2}):(\d{2})(?::\d{2})?/);
-    if (match) return Number(match[1]) * 60 + Number(match[2]);
-    const parsed = new Date(raw);
-    if (!Number.isNaN(parsed.getTime())) return parsed.getHours() * 60 + parsed.getMinutes();
-    return null;
-  }
-  function minutesWorked(row) {
-    const start = timeMinutes(row.punch_in);
-    const end = timeMinutes(row.punch_out);
-    if (start === null || end === null) return 0;
-    let minutes = end - start;
-    if (minutes < 0) minutes += 24 * 60;
-    return Math.max(0, minutes);
-  }
-  function hours(minutes) { return (minutes / 60).toFixed(2); }
-  function csvEscape(value) {
-    const text = String(value ?? "");
-    return /[",\\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
-  }
-  async function fetchAttendanceRows(monthValue) {
-    const bounds = monthBounds(monthValue);
-    const headers = { apikey: ATTENDANCE_SUPABASE_KEY, Authorization: "Bearer " + ATTENDANCE_SUPABASE_KEY };
-    const filteredUrl = `${ATTENDANCE_SUPABASE_URL}/rest/v1/attendance_records?select=*&record_date=gte.${bounds.start}&record_date=lt.${bounds.end}&order=id.asc`;
-    let response = await fetch(filteredUrl, { headers });
-    if (response.ok) return await response.json();
-    const fallbackUrl = `${ATTENDANCE_SUPABASE_URL}/rest/v1/attendance_records?select=*&order=id.asc&limit=5000`;
-    response = await fetch(fallbackUrl, { headers });
-    if (!response.ok) throw new Error(await response.text());
-    const rows = await response.json();
-    return rows.filter((row) => { const d = normalizeAttendanceDate(row); return d >= bounds.start && d < bounds.end; });
-  }
-  function summarizeAttendanceRows(rows) {
-    const groups = new Map();
-    rows.forEach((row) => {
-      const key = String(row.emp_code || row.emp_name || "Unknown").trim() || "Unknown";
-      if (!groups.has(key)) groups.set(key, { emp_code: row.emp_code || "", emp_name: row.emp_name || "Unknown", department: row.department || "", days: new Set(), total: 0, regular: 0, overtime: 0, missing: 0, records: 0 });
-      const group = groups.get(key);
-      const workDate = normalizeAttendanceDate(row);
-      if (workDate) group.days.add(workDate);
-      const minutes = minutesWorked(row);
-      group.records += 1;
-      group.total += minutes;
-      group.regular += Math.min(480, minutes);
-      group.overtime += Math.max(0, minutes - 480);
-      if (row.punch_in && !row.punch_out) group.missing += 1;
-    });
-    return Array.from(groups.values()).sort((a, b) => String(a.emp_name).localeCompare(String(b.emp_name)));
-  }
-  function renderEmployeeOptions(rows, selected) {
-    const map = new Map();
-    rows.forEach((row) => {
-      const key = String(row.emp_code || row.emp_name || "").trim();
-      if (!key) return;
-      map.set(key, `${row.emp_name || key}${row.emp_code ? " (" + row.emp_code + ")" : ""}`);
-    });
-    return `<option value="">All employees</option>` + Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => `<option value="${escapeHtml(value)}" ${value === selected ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
-  }
-  let attendancePayrollRows = [];
-  let attendanceRequest = 0;
-  function renderTimesheetTable(summaryRows, monthValue) {
-    const table = $("#payrollAttendanceTable");
-    if (!table) return;
-    attendancePayrollRows = summaryRows;
-    table.className = "attendance-timesheet-table";
-    if (!summaryRows.length) {
-      table.innerHTML = `<tbody><tr><td class="empty-row">No attendance records found for selected month.</td></tr></tbody>`;
-      return;
+  const category = "Team Members (Factory Workers)";
+  const hour = minutes => (minutes / 60).toFixed(2);
+  const minuteFields = ["worked", "normal", "day", "night", "rest", "holiday"];
+  const minuteLabels = ["Worked hours", "Regular hours", "Day OT", "Night OT", "Weekly off", "Public holiday"];
+  const summaryHeaders = ["Employee ID", "Employee", "Days worked", ...minuteLabels, "Total extra hours"];
+  const detailHeaders = ["Employee ID", "Employee", "Work date", "Time in", "Time out", "Clock-out date", "Status", ...minuteLabels, "Compensation", "Review notes"];
+
+  const tableMarkup = (headings, rows, empty) =>
+    "<thead><tr>" + headings.map(value => "<th scope=\"col\">" + escapeHtml(value) + "</th>").join("") +
+    "</tr></thead><tbody>" + (rows.length ? rows.map(row =>
+      "<tr>" + row.map(value => "<td>" + escapeHtml(String(value ?? "")) + "</td>").join("") + "</tr>"
+    ).join("") : '<tr><td colspan="' + headings.length + '">' + escapeHtml(empty) + "</td></tr>") + "</tbody>";
+
+  window.renderPayrollTimesheet = function (month, onMonth) {
+    if (!state.session || !isSuperUser()) return;
+    const dashboard = $("#dashboard");
+    dashboard.innerHTML = `<div id="paTabsHost"></div><div class="pa-hub" id="payrollTimesheet">
+      <section class="pa-card"><h3>Monthly Timesheet</h3>
+        <div class="pa-row"><label>Payroll month<input id="tsMonth" type="month" value="${escapeHtml(month)}" required></label>
+        <label>Factory worker<select id="tsWorker" disabled><option value="">All factory workers</option></select></label>
+        <button type="button" id="tsExport" class="pa-primary" disabled>Download Excel</button>
+        <button type="button" id="tsRefresh" class="pa-secondary">Refresh</button></div>
+        <p class="pa-note">Based on saved factory attendance. Worked hours exclude unpaid breaks. Overnight shifts are listed under the clock-in date. Weekly-off and public-holiday hours include the selected compensation treatment.</p>
+        <p id="tsMessage" role="status" aria-live="polite">Loading saved timesheet…</p>
+      </section>
+      <section class="pa-card"><h4>Monthly totals by worker</h4><div class="pa-scroll"><table id="tsSummary"></table></div></section>
+      <section class="pa-card"><h4>Daily punches and overtime</h4><div class="pa-scroll"><table id="tsRows"></table></div></section>
+    </div>`;
+    const panel = $("#payrollTimesheet");
+    const find = id => panel.querySelector("#" + id);
+    let request = 0;
+    let savedRows = [];
+    let exportRows = null;
+    const current = () => panel.isConnected && state.page === "payroll" && state.session && isSuperUser();
+
+    function display() {
+      const selected = find("tsWorker").value;
+      const rows = savedRows.filter(row => !selected || row.entry.worker_id === selected);
+      const totals = new Map();
+      for (const { entry, calc, complete } of rows) {
+        if (!totals.has(entry.worker_id)) {
+          totals.set(entry.worker_id, { code: entry.employee_code, name: entry.name, days: new Set(), minutes: Object.fromEntries(minuteFields.map(key => [key, 0])) });
+        }
+        const total = totals.get(entry.worker_id);
+        if (!complete) continue;
+        if (calc.worked > 0) total.days.add(entry.date);
+        minuteFields.forEach(key => { total.minutes[key] += calc[key]; });
+      }
+      const summary = [...totals.values()].map(row => [
+        row.code, row.name, row.days.size, ...minuteFields.map(key => hour(row.minutes[key])),
+        hour(row.minutes.day + row.minutes.night + row.minutes.rest + row.minutes.holiday)
+      ]);
+      const detail = rows.map(({ entry, calc, complete }) => [
+        entry.employee_code, entry.name, entry.date, entry.punch_in || "—", entry.punch_out || "—",
+        entry.punch_out ? entry.out_date : "—", entry.status || "", ...minuteFields.map(key => complete ? hour(calc[key]) : "—"),
+        entry.compensation || "", calc.notes.join("; ")
+      ]);
+      find("tsSummary").innerHTML = tableMarkup(summaryHeaders, summary, "No saved attendance for this selection.");
+      find("tsRows").innerHTML = tableMarkup(detailHeaders, detail, "Save attendance in Monthly Payroll to populate this timesheet.");
+      exportRows = { summary, detail };
+      find("tsExport").disabled = detail.length === 0;
     }
-    table.innerHTML = `<thead><tr><th>Emp Code</th><th>Employee</th><th>Department</th><th>Month</th><th>Working Days</th><th>Total Hours</th><th>Regular Hours</th><th>Overtime</th><th>Missing Checkout</th><th>Records</th></tr></thead><tbody>${summaryRows.map((row) => `<tr><td>${escapeHtml(row.emp_code || "-")}</td><td>${escapeHtml(row.emp_name || "-")}</td><td>${escapeHtml(row.department || "-")}</td><td>${escapeHtml(monthValue)}</td><td>${row.days.size}</td><td>${hours(row.total)}</td><td>${hours(row.regular)}</td><td>${hours(row.overtime)}</td><td>${row.missing}</td><td>${row.records}</td></tr>`).join("")}</tbody>`;
-  }
-  async function loadAttendanceTimesheet() {
-    const monthInput = $("#attendancePayrollMonth");
-    const employeeSelect = $("#attendancePayrollEmployee");
-    const status = $("#attendancePayrollStatus");
-    if (!monthInput || !status) return;
-    const request = ++attendanceRequest;
-    const isCurrent = () => request === attendanceRequest && monthInput.isConnected;
-    const monthValue = monthInput.value;
-    if (!monthValue) return;
-    attendancePayrollRows = [];
-    status.textContent = "Loading attendance records...";
-    try {
-      const allRows = await fetchAttendanceRows(monthValue);
-      if (!isCurrent()) return;
-      const selectedEmployee = employeeSelect?.value || "";
-      if (employeeSelect) employeeSelect.innerHTML = renderEmployeeOptions(allRows, selectedEmployee);
-      const filtered = selectedEmployee ? allRows.filter((row) => String(row.emp_code || row.emp_name || "").trim() === selectedEmployee) : allRows;
-      const summaryRows = summarizeAttendanceRows(filtered);
-      const totalMinutes = summaryRows.reduce((sum, row) => sum + row.total, 0);
-      const workDays = summaryRows.reduce((sum, row) => sum + row.days.size, 0);
-      $("#payrollAttendanceSummary").innerHTML = `${metric("Month Records", allRows.length)}${metric("Payroll Employees", summaryRows.length)}${metric("Working Days", workDays)}${metric("Total Hours", hours(totalMinutes))}`;
-      renderTimesheetTable(summaryRows, monthValue);
-      if (status) status.textContent = `Loaded ${allRows.length} attendance records for ${monthValue}.`;
-    } catch (error) {
-      if (!isCurrent()) return;
-      renderTimesheetTable([], monthValue);
-      if (status) status.textContent = "Could not load attendance records. Please check Supabase access or try again.";
-      console.error("Attendance payroll load failed", error);
+
+    async function load() {
+      const version = ++request;
+      const employee = find("tsWorker").value;
+      savedRows = [];
+      display();
+      find("tsWorker").disabled = true;
+      find("tsMessage").textContent = "Loading saved timesheet…";
+      try {
+        const results = await Promise.all([
+          client.from("factory_attendance_batches").select("entries").eq("month_start", month + "-01").order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
+          client.from("employees").select("id,joining_date").eq("employee_category", category),
+          client.from("employee_salary_master").select("employee_id,effective_from,overtime_eligible"),
+          client.from("factory_payroll_calendar").select("kind,start_date,end_date,is_active").eq("is_active", true)
+        ]);
+        if (!current() || version !== request) return;
+        const failed = results.find(result => result.error);
+        if (failed) throw failed.error;
+        const [batch, workers, salaries, calendar] = results.map(result => result.data);
+        const eligible = new Map(workers.map(worker => [String(worker.id), worker]));
+        for (const source of batch?.entries || []) {
+          const worker = eligible.get(String(source.worker_id));
+          if (!worker?.joining_date || !source.date?.startsWith(month + "-") || source.date < worker.joining_date) continue;
+          const entry = { ...source, worker_id: String(source.worker_id), out_date: source.out_date || source.date };
+          const start = Date.parse(entry.date + "T" + entry.punch_in + ":00Z");
+          const end = Date.parse(entry.out_date + "T" + entry.punch_out + ":00Z");
+          const complete = Number.isFinite(start) && Number.isFinite(end) && end > start;
+          const calc = complete ? window.CitiPayrollAttendance.calculate(entry, salaries, calendar) : {
+            notes: entry.punch_in || entry.punch_out ? ["Missing or invalid punch. Excluded from hour totals."] : []
+          };
+          savedRows.push({ entry, calc, complete });
+        }
+        savedRows.sort((a, b) => String(a.entry.employee_code).localeCompare(String(b.entry.employee_code), undefined, { numeric: true }) || a.entry.date.localeCompare(b.entry.date));
+        const options = new Map(savedRows.map(({ entry }) => [entry.worker_id, entry.employee_code + " · " + entry.name]));
+        const select = find("tsWorker");
+        select.replaceChildren(new Option("All factory workers", ""));
+        for (const [id, label] of options) select.add(new Option(label, id));
+        select.value = options.has(employee) ? employee : "";
+        select.disabled = !savedRows.length;
+        find("tsMessage").textContent = savedRows.length ? "Latest saved attendance loaded." : "No factory attendance has been saved for this month.";
+        display();
+      } catch (error) {
+        if (current() && version === request) find("tsMessage").textContent = "Could not load the timesheet. " + (error.message || "Try refreshing.");
+      }
     }
-  }
-  function exportAttendancePayrollCsv() {
-    if (!$("#payrollAttendanceTable")) return;
-    const rows = attendancePayrollRows;
-    const monthValue = $("#attendancePayrollMonth")?.value || new Date().toISOString().slice(0, 7);
-    if (!rows.length) { alert("No payroll timesheet data available to export."); return; }
-    const header = ["Emp Code", "Employee", "Department", "Month", "Working Days", "Total Hours", "Regular Hours", "Overtime Hours", "Missing Checkout", "Records"];
-    const lines = [header.join(",")].concat(rows.map((row) => [row.emp_code || "", row.emp_name || "", row.department || "", monthValue, row.days.size, hours(row.total), hours(row.regular), hours(row.overtime), row.missing, row.records].map(csvEscape).join(",")));
-    const blob = new Blob([lines.join("\\n")], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `CitiHomes_Payroll_Timesheet_${monthValue}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  }
-  window.renderPayrollAttendancePortal = function (currentMonth) {
-    if (!isSuperUser()) return;
-    installAttendanceHubStyles();
-    $("#dashboard").innerHTML = `<div id="paTabsHost"></div><div id="payrollAttendanceSummary" class="summary-grid"></div><div class="attendance-hub-grid"><section class="attendance-panel"><div class="attendance-panel-head"><div><h3 class="attendance-panel-title">Live Attendance Portal</h3><p class="attendance-panel-note">Review live punches in the Attendance Portal.</p></div><a class="pill" target="_blank" rel="noopener" href="${ATTENDANCE_PORTAL_FALLBACK_URL}">Open Full Portal</a></div><iframe class="attendance-portal-frame" title="Citi Homes Attendance Portal" src="${ATTENDANCE_PORTAL_EMBED_URL}"></iframe></section><section class="attendance-panel"><div class="attendance-panel-head"><div><h3 class="attendance-panel-title">Monthly Timesheet for Payroll</h3><p class="attendance-panel-note">Select month and employee, then export payroll-ready attendance totals as CSV.</p></div></div><div class="attendance-controls"><label>Payroll Month<input id="attendancePayrollMonth" type="month" value="${currentMonth}"></label><label>Employee<select id="attendancePayrollEmployee"><option value="">All employees</option></select></label></div><div class="attendance-action-row"><button type="button" class="pill import-button" data-attendance-load>Load Timesheet</button><button type="button" class="pill" data-attendance-export>Export Payroll CSV</button></div><div id="attendancePayrollStatus" class="attendance-status-line" role="status">Ready.</div></section></div><div class="table-wrap glass" style="margin-top:16px"><table id="payrollAttendanceTable" class="attendance-timesheet-table"></table></div>`;
-    renderTimesheetTable([], currentMonth);
-    loadAttendanceTimesheet();
+
+    find("tsMonth").addEventListener("change", event => {
+      if (event.target.checkValidity() && /^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value)) onMonth(event.target.value);
+    });
+    find("tsWorker").addEventListener("change", display);
+    find("tsRefresh").addEventListener("click", load);
+    find("tsExport").addEventListener("click", () => {
+      if (!current() || !exportRows?.detail.length) return;
+      if (!window.XLSX) {
+        find("tsMessage").textContent = "Excel tools are unavailable. Reload HRMS and try again.";
+        return;
+      }
+      const workbook = XLSX.utils.book_new();
+      const numeric = (rows, first, last) => rows.map(row => row.map((value, index) => index >= first && index <= last && value !== "—" ? Number(value) : value));
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([summaryHeaders, ...numeric(exportRows.summary, 2, 9)]), "Monthly Totals");
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([detailHeaders, ...numeric(exportRows.detail, 7, 12)]), "Daily Punches");
+      XLSX.writeFile(workbook, "Citi-Homes-Timesheet-" + month + ".xlsx");
+    });
+    load();
   };
-  document.addEventListener("click", (event) => {
-    if (event.target.closest("[data-attendance-load]")) loadAttendanceTimesheet();
-    if (event.target.closest("[data-attendance-export]")) exportAttendancePayrollCsv();
-  });
-  document.addEventListener("change", (event) => {
-    if (event.target && (event.target.id === "attendancePayrollMonth" || event.target.id === "attendancePayrollEmployee")) loadAttendanceTimesheet();
-  });
 })();
 </script>
 <script>
@@ -4300,14 +4247,18 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     if(!host){host=document.createElement("div");host.id="paTabsHost";$("#dashboard").prepend(host);}
     host.className="pa-tabs";
     host.setAttribute("role","group");host.setAttribute("aria-label","Payroll section");
-    host.innerHTML='<button type="button" data-pa-tab="salary" aria-selected="'+(tab==="salary")+'">Salary Master</button><button type="button" data-pa-tab="portal" aria-selected="'+(tab==="portal")+'">Attendance</button><button type="button" data-pa-tab="attendance" aria-selected="'+(tab==="attendance")+'">Monthly Payroll</button><button type="button" data-pa-tab="payout" aria-selected="'+(tab==="payout")+'">Payroll Payout Sheet</button><button type="button" data-pa-tab="slips" aria-selected="'+(tab==="slips")+'">Salary Slips</button>';
+    host.innerHTML='<button type="button" data-pa-tab="salary" aria-selected="'+(tab==="salary")+'">Salary Master</button><button type="button" data-pa-tab="timesheet" aria-selected="'+(tab==="timesheet")+'">Monthly Timesheet</button><button type="button" data-pa-tab="attendance" aria-selected="'+(tab==="attendance")+'">Monthly Payroll</button><button type="button" data-pa-tab="payout" aria-selected="'+(tab==="payout")+'">Payroll Payout Sheet</button><button type="button" data-pa-tab="slips" aria-selected="'+(tab==="slips")+'">Salary Slips</button>';
   }
   const baseRenderTablePage=renderTablePage;
   renderTablePage=function(page) {
     baseRenderTablePage(page);
     if(page.key!=="payroll"||!allowed())return;
-    if(tab==="portal"){window.renderPayrollAttendancePortal(month);drawTabs();}else if(tab==="attendance")renderAttendance();else if(tab==="payout")renderPayout();else if(tab==="slips")renderSlips();else drawTabs();
+    if(tab==="timesheet")renderTimesheet();else if(tab==="attendance")renderAttendance();else if(tab==="payout")renderPayout();else if(tab==="slips")renderSlips();else drawTabs();
   };
+  function renderTimesheet() {
+    window.renderPayrollTimesheet(month, value => { month = value; renderTimesheet(); });
+    drawTabs();
+  }
 async function renderSlips(){return window.CitiSalarySlips.render({month,drawTabs,active:()=>tab==="slips"&&state.page==="payroll",onMonth:value=>{month=value;renderSlips();}});}
 let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPayout.render({month,drawTabs,active:()=>tab==="payout" && state.page==="payroll",onMonth:value=>{month=value;renderPayout();}});} function downloadTemplate() {
     if(!workers().length)throw new Error("No factory workers with a valid joining date are eligible for this month. Check Employee Master.");
@@ -4646,6 +4597,7 @@ let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPay
 <script src="assets/salary-slips.js?v=letterhead20261216"></script>
 </body>
 </html>
+
 
 
 
