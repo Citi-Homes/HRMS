@@ -153,7 +153,6 @@ const pages = [
 
   
 
-  { key: "attendance", label: "Attendance Portal", external: "https://citi-homes.github.io/Attendance.Portal/index.html" },
   { key: "leave_management", label: "Leave Management", table: "leave_management" },
   { key: "documents", label: "Visa & Documents", table: "documents" },
   { key: "tasks", label: "P&C Task Calendar", table: "tasks" },
@@ -2086,28 +2085,18 @@ document.addEventListener("change", async (event) => {
       .attendance-action-row { display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 2px; }
       .attendance-action-row .pill { min-width:160px; justify-content:center; }
       .attendance-status-line { min-height:22px; color:#6a7b58; font-weight:800; font-size:13px; margin-top:10px; }
-      #dataTable.attendance-timesheet-table { table-layout:auto; min-width:980px; }
-      #dataTable.attendance-timesheet-table th, #dataTable.attendance-timesheet-table td { white-space:nowrap; padding:12px 14px; }
-      #dataTable.attendance-timesheet-table td:nth-child(2), #dataTable.attendance-timesheet-table th:nth-child(2) { min-width:220px; }
+      #payrollAttendanceTable.attendance-timesheet-table { table-layout:auto; min-width:980px; }
+      #payrollAttendanceTable.attendance-timesheet-table th, #payrollAttendanceTable.attendance-timesheet-table td { white-space:nowrap; padding:12px 14px; }
+      #payrollAttendanceTable.attendance-timesheet-table td:nth-child(2), #payrollAttendanceTable.attendance-timesheet-table th:nth-child(2) { min-width:220px; }
       @media (max-width: 1100px) { .attendance-hub-grid { grid-template-columns:1fr; } .attendance-portal-frame { min-height:440px; } }
     `;
     document.head.appendChild(style);
   }
-  function configureAttendancePage() {
-    const list = Array.isArray(window.pages) ? window.pages : (typeof pages !== "undefined" ? pages : []);
-    const attendancePage = list.find((page) => page.key === "attendance");
-    if (attendancePage) {
-      delete attendancePage.external;
-      attendancePage.table = "attendance_portal";
-      attendancePage.label = "Attendance Portal";
-    }
-  }
   function monthBounds(monthValue) {
     const value = monthValue || new Date().toISOString().slice(0, 7);
-    const start = new Date(value + "-01T00:00:00");
-    const end = new Date(start);
-    end.setMonth(end.getMonth() + 1);
-    return { value, start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+    const [year, month] = value.split("-").map(Number);
+    const end = new Date(Date.UTC(year, month, 1));
+    return { value, start: value + "-01", end: end.toISOString().slice(0, 10) };
   }
   function normalizeAttendanceDate(row) {
     const direct = String(row.record_date || "").trim();
@@ -2179,9 +2168,12 @@ document.addEventListener("change", async (event) => {
     });
     return `<option value="">All employees</option>` + Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => `<option value="${escapeHtml(value)}" ${value === selected ? "selected" : ""}>${escapeHtml(label)}</option>`).join("");
   }
+  let attendancePayrollRows = [];
+  let attendanceRequest = 0;
   function renderTimesheetTable(summaryRows, monthValue) {
-    window.__attendancePayrollRows = summaryRows;
-    const table = $("#dataTable");
+    const table = $("#payrollAttendanceTable");
+    if (!table) return;
+    attendancePayrollRows = summaryRows;
     table.className = "attendance-timesheet-table";
     if (!summaryRows.length) {
       table.innerHTML = `<tbody><tr><td class="empty-row">No attendance records found for selected month.</td></tr></tbody>`;
@@ -2193,27 +2185,35 @@ document.addEventListener("change", async (event) => {
     const monthInput = $("#attendancePayrollMonth");
     const employeeSelect = $("#attendancePayrollEmployee");
     const status = $("#attendancePayrollStatus");
-    const monthValue = monthInput?.value || new Date().toISOString().slice(0, 7);
-    if (status) status.textContent = "Loading attendance records...";
+    if (!monthInput || !status) return;
+    const request = ++attendanceRequest;
+    const isCurrent = () => request === attendanceRequest && monthInput.isConnected;
+    const monthValue = monthInput.value;
+    if (!monthValue) return;
+    attendancePayrollRows = [];
+    status.textContent = "Loading attendance records...";
     try {
       const allRows = await fetchAttendanceRows(monthValue);
+      if (!isCurrent()) return;
       const selectedEmployee = employeeSelect?.value || "";
       if (employeeSelect) employeeSelect.innerHTML = renderEmployeeOptions(allRows, selectedEmployee);
       const filtered = selectedEmployee ? allRows.filter((row) => String(row.emp_code || row.emp_name || "").trim() === selectedEmployee) : allRows;
       const summaryRows = summarizeAttendanceRows(filtered);
       const totalMinutes = summaryRows.reduce((sum, row) => sum + row.total, 0);
       const workDays = summaryRows.reduce((sum, row) => sum + row.days.size, 0);
-      $("#summaryCards").innerHTML = `${metric("Month Records", allRows.length)}${metric("Payroll Employees", summaryRows.length)}${metric("Working Days", workDays)}${metric("Total Hours", hours(totalMinutes))}`;
+      $("#payrollAttendanceSummary").innerHTML = `${metric("Month Records", allRows.length)}${metric("Payroll Employees", summaryRows.length)}${metric("Working Days", workDays)}${metric("Total Hours", hours(totalMinutes))}`;
       renderTimesheetTable(summaryRows, monthValue);
       if (status) status.textContent = `Loaded ${allRows.length} attendance records for ${monthValue}.`;
     } catch (error) {
+      if (!isCurrent()) return;
       renderTimesheetTable([], monthValue);
       if (status) status.textContent = "Could not load attendance records. Please check Supabase access or try again.";
       console.error("Attendance payroll load failed", error);
     }
   }
   function exportAttendancePayrollCsv() {
-    const rows = window.__attendancePayrollRows || [];
+    if (!$("#payrollAttendanceTable")) return;
+    const rows = attendancePayrollRows;
     const monthValue = $("#attendancePayrollMonth")?.value || new Date().toISOString().slice(0, 7);
     if (!rows.length) { alert("No payroll timesheet data available to export."); return; }
     const header = ["Emp Code", "Employee", "Department", "Month", "Working Days", "Total Hours", "Regular Hours", "Overtime Hours", "Missing Checkout", "Records"];
@@ -2228,31 +2228,12 @@ document.addEventListener("change", async (event) => {
     link.remove();
     URL.revokeObjectURL(url);
   }
-  function renderAttendanceHubPage(page) {
+  window.renderPayrollAttendancePortal = function (currentMonth) {
+    if (!isSuperUser()) return;
     installAttendanceHubStyles();
-    $("#dashboard").hidden = true;
-    $("#tablePage").hidden = false;
-    $("#pageTitle").textContent = page.label || "Attendance Portal";
-    setTopActions();
-    const tableWrap = $("#dataTable").closest(".table-wrap");
-    if (tableWrap) tableWrap.hidden = false;
-    const leaveFooter = $("#leavePolicyFooter");
-    if (leaveFooter) leaveFooter.innerHTML = "";
-    const addPanel = $("#addRecordPanel");
-    if (addPanel) addPanel.hidden = true;
-    const form = $("#recordForm");
-    if (form) form.innerHTML = "";
-    $("#summaryCards").className = "summary-grid";
-    $("#summaryCards").innerHTML = `${metric("Attendance Portal", "Embedded")}${metric("Monthly Timesheet", "Payroll")}${metric("Data Source", "Supabase")}`;
-    const currentMonth = new Date().toISOString().slice(0, 7);
-    $("#pageTools").innerHTML = `<div class="attendance-hub-grid"><section class="attendance-panel"><div class="attendance-panel-head"><div><h3 class="attendance-panel-title">Live Attendance Portal</h3><p class="attendance-panel-note">Use the existing attendance dashboard here without leaving HRMS.</p></div><a class="pill" target="_blank" rel="noopener" href="${ATTENDANCE_PORTAL_FALLBACK_URL}">Open Full Portal</a></div><iframe class="attendance-portal-frame" title="Citi Homes Attendance Portal" src="${ATTENDANCE_PORTAL_EMBED_URL}"></iframe></section><section class="attendance-panel"><div class="attendance-panel-head"><div><h3 class="attendance-panel-title">Monthly Timesheet for Payroll</h3><p class="attendance-panel-note">Select month and employee, then export payroll-ready attendance totals as CSV.</p></div></div><div class="attendance-controls"><label>Payroll Month<input id="attendancePayrollMonth" type="month" value="${currentMonth}"></label><label>Employee<select id="attendancePayrollEmployee"><option value="">All employees</option></select></label></div><div class="attendance-action-row"><button type="button" class="pill import-button" data-attendance-load>Load Timesheet</button><button type="button" class="pill" data-attendance-export>Export Payroll CSV</button></div><div id="attendancePayrollStatus" class="attendance-status-line">Ready.</div></section></div>`;
+    $("#dashboard").innerHTML = `<div id="paTabsHost"></div><div id="payrollAttendanceSummary" class="summary-grid"></div><div class="attendance-hub-grid"><section class="attendance-panel"><div class="attendance-panel-head"><div><h3 class="attendance-panel-title">Live Attendance Portal</h3><p class="attendance-panel-note">Review live punches in the Attendance Portal.</p></div><a class="pill" target="_blank" rel="noopener" href="${ATTENDANCE_PORTAL_FALLBACK_URL}">Open Full Portal</a></div><iframe class="attendance-portal-frame" title="Citi Homes Attendance Portal" src="${ATTENDANCE_PORTAL_EMBED_URL}"></iframe></section><section class="attendance-panel"><div class="attendance-panel-head"><div><h3 class="attendance-panel-title">Monthly Timesheet for Payroll</h3><p class="attendance-panel-note">Select month and employee, then export payroll-ready attendance totals as CSV.</p></div></div><div class="attendance-controls"><label>Payroll Month<input id="attendancePayrollMonth" type="month" value="${currentMonth}"></label><label>Employee<select id="attendancePayrollEmployee"><option value="">All employees</option></select></label></div><div class="attendance-action-row"><button type="button" class="pill import-button" data-attendance-load>Load Timesheet</button><button type="button" class="pill" data-attendance-export>Export Payroll CSV</button></div><div id="attendancePayrollStatus" class="attendance-status-line" role="status">Ready.</div></section></div><div class="table-wrap glass" style="margin-top:16px"><table id="payrollAttendanceTable" class="attendance-timesheet-table"></table></div>`;
     renderTimesheetTable([], currentMonth);
     loadAttendanceTimesheet();
-  }
-  const originalRenderTablePage = window.renderTablePage || renderTablePage;
-  window.renderTablePage = renderTablePage = function (page) {
-    if (page && page.key === "attendance") { renderAttendanceHubPage(page); return; }
-    return originalRenderTablePage(page);
   };
   document.addEventListener("click", (event) => {
     if (event.target.closest("[data-attendance-load]")) loadAttendanceTimesheet();
@@ -2261,7 +2242,6 @@ document.addEventListener("change", async (event) => {
   document.addEventListener("change", (event) => {
     if (event.target && (event.target.id === "attendancePayrollMonth" || event.target.id === "attendancePayrollEmployee")) loadAttendanceTimesheet();
   });
-  configureAttendancePage();
 })();
 </script>
 <script>
@@ -4320,13 +4300,13 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     if(!host){host=document.createElement("div");host.id="paTabsHost";$("#dashboard").prepend(host);}
     host.className="pa-tabs";
     host.setAttribute("role","group");host.setAttribute("aria-label","Payroll section");
-    host.innerHTML='<button type="button" data-pa-tab="salary" aria-selected="'+(tab==="salary")+'">Salary Master</button><button type="button" data-pa-tab="attendance" aria-selected="'+(tab==="attendance")+'">Monthly Payroll</button><button type="button" data-pa-tab="payout" aria-selected="'+(tab==="payout")+'">Payroll Payout Sheet</button><button type="button" data-pa-tab="slips" aria-selected="'+(tab==="slips")+'">Salary Slips</button>';
+    host.innerHTML='<button type="button" data-pa-tab="salary" aria-selected="'+(tab==="salary")+'">Salary Master</button><button type="button" data-pa-tab="portal" aria-selected="'+(tab==="portal")+'">Attendance</button><button type="button" data-pa-tab="attendance" aria-selected="'+(tab==="attendance")+'">Monthly Payroll</button><button type="button" data-pa-tab="payout" aria-selected="'+(tab==="payout")+'">Payroll Payout Sheet</button><button type="button" data-pa-tab="slips" aria-selected="'+(tab==="slips")+'">Salary Slips</button>';
   }
   const baseRenderTablePage=renderTablePage;
   renderTablePage=function(page) {
     baseRenderTablePage(page);
     if(page.key!=="payroll"||!allowed())return;
-    if(tab==="attendance")renderAttendance();else if(tab==="payout")renderPayout();else if(tab==="slips")renderSlips();else drawTabs();
+    if(tab==="portal"){window.renderPayrollAttendancePortal(month);drawTabs();}else if(tab==="attendance")renderAttendance();else if(tab==="payout")renderPayout();else if(tab==="slips")renderSlips();else drawTabs();
   };
 async function renderSlips(){return window.CitiSalarySlips.render({month,drawTabs,active:()=>tab==="slips"&&state.page==="payroll",onMonth:value=>{month=value;renderSlips();}});}
 let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPayout.render({month,drawTabs,active:()=>tab==="payout" && state.page==="payroll",onMonth:value=>{month=value;renderPayout();}});} function downloadTemplate() {
@@ -4666,6 +4646,7 @@ let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPay
 <script src="assets/salary-slips.js?v=letterhead20261216"></script>
 </body>
 </html>
+
 
 
 
