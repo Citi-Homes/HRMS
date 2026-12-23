@@ -1,0 +1,24 @@
+.of-tabs{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1;margin-bottom:14px}
+.of-tabs button,.of-actions button,.of-history button{width:auto!important;height:auto!important;aspect-ratio:auto!important;min-height:40px!important;border-radius:11px!important;padding:9px 13px!important;font:600 14px Inter,"Segoe UI",sans-serif!important;line-height:1.35!important;border:1px solid #fff!important;background:#ffffffe0!important;color:#2d5645!important;white-space:normal}
+.of-tabs button[aria-pressed=true],.of-actions button.of-primary{background:#326a57!important;color:#fff!important}
+#pageTools.of-host:has(#offerProduction){display:block!important}.of-layout{display:grid;grid-template-columns:minmax(300px,390px) minmax(0,1fr);gap:16px;align-items:start;color:#203a30;font:14px/1.5 Inter,"Segoe UI",sans-serif}
+.of-card{min-width:0;padding:20px;border:1px solid #fff;border-radius:18px;background:linear-gradient(135deg,#fffffff0,#f7fbf4df);box-shadow:0 8px 24px #34544212;backdrop-filter:blur(20px)}
+.of-card h3{margin:0 0 10px;font-size:20px;color:#203a30}.of-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.of-fields label{display:grid;min-width:0;gap:5px;color:#355545;font-size:13px;font-weight:600}.of-fields input{width:100%;min-width:0;min-height:42px;border-radius:10px;border:1px solid #34554230;background:#ffffffe8;color:#203a30;padding:9px 10px;font:15px Inter,"Segoe UI",sans-serif}
+.of-fields input[readonly]{background:#e8f0ec}.of-check{display:flex!important;align-items:center;gap:8px!important}.of-check input{width:18px;height:18px;min-height:18px;accent-color:#326a57;flex-shrink:0}
+.of-fields .of-wide{grid-column:1/-1}.of-layout>.of-wide{grid-column:1/-1}.of-address{font-size:13px;margin:0;color:#52685d}
+.of-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.of-actions button:disabled{opacity:.5;cursor:wait}.of-note{font-size:13px;color:#50645c;margin:0 0 12px}
+#offerRecord{font-size:13px;color:#50645c;margin:0 0 16px}#offerStatus{min-height:22px;margin:12px 0 0;color:#2b684b;overflow-wrap:anywhere}#offerStatus.of-error{color:#9a3636}
+.of-preview{max-height:78dvh;min-height:320px;overflow:auto;background:#e5ebe7;border-radius:10px;padding:12px}
+#offerPreview section.offer-docx{box-shadow:0 2px 12px #0001;margin:0 auto 16px!important;flex-shrink:0}
+#offerPreview .offer-docx table{min-width:0!important;max-width:none!important;table-layout:fixed!important;border-collapse:collapse}
+#offerPreview .offer-docx table :is(td,th){min-width:0!important;max-width:none!important;white-space:normal!important;padding:0;position:static;font-size:inherit;letter-spacing:normal;text-transform:none}
+#offerPreview .offer-docx table :is(td,th):nth-child(n){min-width:0!important;max-width:none!important;width:auto!important;text-align:inherit!important}
+#offerPreview .offer-docx table :is(td,th) p{margin-top:0}
+#offerPreview .offer-docx header,#offerPreview .offer-docx footer{background:none;box-shadow:none}
+.of-table-scroll{overflow:auto}.of-history{width:100%;min-width:650px!important;border-collapse:collapse;table-layout:auto!important}
+.of-history :is(th,td){font:14px/1.4 Inter,"Segoe UI",sans-serif!important;padding:10px!important;white-space:normal!important;text-align:left!important;border-bottom:1px solid #203a301f;min-width:0!important;width:auto!important}
+.of-history th{background:#e7f0eb;color:#325542}
+@media(max-width:1100px){.of-layout{grid-template-columns:minmax(0,1fr)}.of-preview{max-height:72dvh}.of-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){.of-fields{grid-template-columns:minmax(0,1fr)}.of-card{padding:14px}}
+
