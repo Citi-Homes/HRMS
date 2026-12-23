@@ -828,7 +828,7 @@ function upcomingLeaveStatus(employee, rows = state.rows.leave_management || [])
     const start = parseAppDate(row.start_date);
     return rowEmployee === target && start && start >= today;
   });
-  if (upcomingRows.some((row) => String(row.approval_status || "Pending") === "Pending")) return "Pending for Approval";
+  if (upcomingRows.some((row) => String(row.approval_status || "Pending").toLowerCase().includes("pending"))) return "Pending for Approval";
   if (upcomingRows.some((row) => String(row.approval_status || "") === "Approved")) return "Approved";
   return "No Leave";
 }
@@ -4594,6 +4594,7 @@ let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPay
 <script src="assets/salary-slips.js?v=letterhead20261216"></script>
 <link rel="stylesheet" href="assets/offer-letters.css?v=delete9">
 <script src="assets/offer-letters.js?v=delete9"></script>
+<script src="assets/leave-workflow.js?v=manager1"></script>
 </body>
 </html>
 
