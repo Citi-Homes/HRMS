@@ -2363,7 +2363,9 @@ document.addEventListener("change", async (event) => {
     const preview = $("#pcDocPreview")?.innerHTML || "";
     const printWindow = window.open("", "_blank", "width=900,height=1000");
     if (!printWindow) { alert("Please allow pop-ups to print or save PDF."); return; }
-    printWindow.document.write(`<!doctype html><html><head><title>P&C Documentation</title><style>body{margin:0;padding:28px;background:#fff;color:#202124}.pc-letter-paper{font-family:Georgia,'Times New Roman',serif;line-height:1.72;padding:22px}.pc-letter-head{display:flex;align-items:center;gap:16px;border-bottom:2px solid #9c8342;padding-bottom:16px;margin-bottom:28px}.pc-letter-logo{width:58px;height:74px;border-radius:20px;display:grid;place-items:center;color:white;font:800 18px Arial;background:linear-gradient(145deg,#2e2e2d,#a58b45)}.pc-letter-title strong{display:block;font:800 28px Arial;color:#2a2b2d}.pc-letter-title span{display:block;font:700 15px Arial;color:#9c8342}.pc-letter-meta{display:flex;justify-content:space-between;font:600 13px Arial;color:#575044;margin-bottom:26px}.pc-letter-subject{text-align:center;font-weight:800;text-decoration:underline;margin:22px 0}.pc-letter-sign{margin-top:52px;font-family:Arial;font-weight:700}</style></head><body>${preview}</body></html>`);
+    printWindow.document.write(`<!doctype html><html><head><title>P&C Documentation</title><style>body{margin:0;padding:28px;background:#fff;color:#202124}.pc-letter-paper{font-family:Georgia,'Times New Roman',serif;line-height:1.72;padding:22px}.pc-letter-head{display:flex;align-items:center;gap:16px;border-bottom:2px solid #9c8342;padding-bottom:16px;margin-bottom:28px}.pc-letter-logo{width:58px;height:74px;border-radius:20px;display:grid;place-items:center;color:white;font:800 18px Arial;background:linear-gradient(145deg,#2e2e2d,#a58b45)}.pc-letter-title strong{display:block;font:800 28px Arial;color:#2a2b2d}.pc-letter-title span{display:block;font:700 15px Arial;color:#9c8342}.pc-letter-meta{display:flex;justify-content:space-between;font:600 13px Arial;color:#575044;margin-bottom:26px}.pc-letter-subject{text-align:center;font-weight:800;text-decoration:underline;margin:22px 0}.pc-letter-sign{margin-top:52px;font-family:Arial;font-weight:700}</style></head><body>${preview}<link rel="stylesheet" href="assets/offer-letters.css?v=factory1">
+<script src="assets/offer-letters.js?v=factory1"></script>
+</body></html>`);
     printWindow.document.close();
     printWindow.focus();
     setTimeout(() => printWindow.print(), 300);
@@ -2411,6 +2413,10 @@ document.addEventListener("change", async (event) => {
   }
 
   async function renderPcDocumentationPage() {
+    if (window.CitiOfferProduction?.isSelected()) {
+      await window.CitiOfferProduction.render();
+      return;
+    }
     installPcDocumentationStyles();
     $("#dashboard").hidden = true;
     $("#tablePage").hidden = false;
@@ -2451,6 +2457,7 @@ document.addEventListener("change", async (event) => {
         <section class="pc-doc-card"><h3>Document Preview</h3><div id="pcDocPreview"><div class="empty-row">Select employee and document type, then preview.</div></div></section>
         <section class="pc-doc-card pc-doc-full"><h3>Issued Documents History</h3><div id="pcDocHistory"><div class="empty-row">Loading history...</div></div></section>
       </div>`;
+    window.CitiOfferProduction?.navigation($("#pageTools"));
     if (!employees.length) $("#pcDocStatus").textContent = "Employee Master is empty or could not be loaded.";
     try { renderPcHistory(await loadPcDocumentationHistory()); } catch (error) { renderPcHistory([], "History table is not ready yet: " + (error.message || error)); }
   }
@@ -4589,6 +4596,7 @@ let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPay
 <script src="assets/salary-slips.js?v=letterhead20261216"></script>
 </body>
 </html>
+
 
 
 
