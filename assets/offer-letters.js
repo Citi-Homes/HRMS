@@ -262,6 +262,7 @@
     const isolated = document.createElement('div');
     const shadow = isolated.attachShadow({ mode: 'open' });
     const content = document.createElement('div');
+    content.className = 'of-document-content';
     const body = document.createElement('div');
     const style = document.createElement('div');
     const base = document.createElement('style');
@@ -277,6 +278,11 @@
       ignoreWidth: false, ignoreHeight: false, ignoreFonts: false,
       renderHeaders: !pdfLetterhead, renderFooters: !pdfLetterhead, ignoreLastRenderedPageBreak: false,
       useBase64URL: true
+    });
+    // Keep document-wide fonts and list counters inside the isolated document,
+    // including when its contents are copied into the print window.
+    style.querySelectorAll('style').forEach(sheet => {
+      sheet.textContent = sheet.textContent.replace(/:root\b/g, '.of-document-content');
     });
     if (pdfLetterhead) {
       await document.fonts.ready;
