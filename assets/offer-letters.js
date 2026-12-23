@@ -257,15 +257,19 @@
     return zip.generateAsync({ type: 'uint8array' });
   }
 
-  async function showPreview(offer, bytes) {
-    const request = ++previewRequest;
-    const panel = root;
-    message('Preparing the template preview…');
-    bytes ||= record?.status !== 'Draft' && record?.docx_base64 ? fromBase64(record.docx_base64) : await buildDocx(await template(), offer);
+  async function renderPreview(bytes, host) {
     const rendered = await previewBytes(bytes);
-    if (!active() || panel !== root || request !== previewRequest) return;
+    const isolated = document.createElement('div');
+    const shadow = isolated.attachShadow({ mode: 'open' });
+    const content = document.createElement('div');
     const body = document.createElement('div');
     const style = document.createElement('div');
+    const base = document.createElement('style');
+    base.textContent = ':host{all:initial;display:block}@media screen{section.offer-docx{margin:0 auto 16px!important;box-shadow:0 2px 12px #0001}}';
+    content.append(base, style, body);
+    shadow.append(content);
+    isolated.style.visibility = 'hidden';
+    host.replaceChildren(isolated);
     const packageZip = await window.JSZip.loadAsync(bytes);
     const pdfLetterhead = packageZip.file('word/media/offer-letterhead-pdf.png');
     await window.docx.renderAsync(rendered, body, style, {
@@ -275,18 +279,46 @@
       useBase64URL: true
     });
     if (pdfLetterhead) {
+      await document.fonts.ready;
       const background = 'url("data:image/png;base64,' + await pdfLetterhead.async('base64') + '")';
-      body.querySelectorAll('section.offer-docx').forEach(page => {
-        page.style.backgroundImage = background;
-        page.style.backgroundSize = '100% 100%';
-        page.style.backgroundRepeat = 'no-repeat';
-        page.style.printColorAdjust = 'exact';
-        page.style.webkitPrintColorAdjust = 'exact';
-      });
+      for (const source of [...body.querySelectorAll('section.offer-docx')]) {
+        const blocks = [...source.querySelectorAll(':scope > article')].flatMap(article => [...article.children]);
+        let page, article;
+        const nextPage = () => {
+          page = source.cloneNode(false);
+          Object.assign(page.style, {width:'612pt',height:'792pt',minHeight:'792pt',maxHeight:'792pt',boxSizing:'border-box',
+            padding:'108pt 58pt 90pt 57pt',backgroundImage:background,backgroundSize:'612pt 792pt',backgroundRepeat:'no-repeat',
+            printColorAdjust:'exact',webkitPrintColorAdjust:'exact'});
+          article = document.createElement('article');
+          article.style.display = 'flow-root';
+          page.append(article);
+          source.before(page);
+        };
+        const overflows = () => article.getBoundingClientRect().bottom > page.getBoundingClientRect().bottom - 120 + .5;
+        nextPage();
+        for (const block of blocks) {
+          article.append(block);
+          if (overflows() && article.children.length > 1) {
+            block.remove(); nextPage(); article.append(block);
+          }
+          if (overflows()) throw new Error('An offer section is too tall for one page. Please review its content.');
+        }
+        source.remove();
+      }
     }
+    isolated.style.visibility = '';
+    return { node: content, pdfLetterhead: Boolean(pdfLetterhead) };
+  }
+
+  async function showPreview(offer, bytes) {
+    const request = ++previewRequest;
+    const panel = root;
+    message('Preparing the template preview…');
+    bytes ||= record?.status !== 'Draft' && record?.docx_base64 ? fromBase64(record.docx_base64) : await buildDocx(await template(), offer);
     if (!active() || panel !== root || request !== previewRequest) return;
-    root.querySelector('#offerPreview').replaceChildren(style, body);
-    preview = { bytes, signature: JSON.stringify(offer), node: root.querySelector('#offerPreview'), pdfLetterhead: Boolean(pdfLetterhead) };
+    const layout = await renderPreview(bytes, root.querySelector('#offerPreview'));
+    if (!active() || panel !== root || request !== previewRequest) return;
+    preview = { bytes, signature: JSON.stringify(offer), ...layout };
     message('Preview ready. Review the offer before issuing.');
     return bytes;
   }
@@ -499,6 +531,7 @@
 
   api.fillXml = fillXml;
   api.buildDocx = buildDocx;
+  api.renderPreview = renderPreview;
   api.previewLetterheadBorders = previewLetterheadBorders;
   api.addMonth = addMonth;
 })();
