@@ -221,9 +221,32 @@
   }
   function fromBase64(text) { return Uint8Array.from(atob(text), value => value.charCodeAt(0)); }
 
+  // Word groups matching borders on adjacent paragraphs. The HTML renderer
+  // draws each paragraph separately, so collapse those borders for preview
+  // and printing only. The native Word package stays untouched.
+  function previewLetterheadBorders(xml) {
+    const parts = xml.split(/(<w:p(?:\s[^>]*)?>[\s\S]*?<\/w:p>)/g);
+    const remove = new Set();
+    const border = paragraph => paragraph.match(/<w:pBdr(?:\s[^>]*)?>[\s\S]*?<\/w:pBdr>/)?.[0];
+    for (let index = 1; index + 2 < parts.length; index += 2) {
+      if (parts[index + 1].trim()) continue;
+      const current = border(parts[index]);
+      if (!current || current !== border(parts[index + 2])) continue;
+      const sides = [...current.matchAll(/<w:(top|bottom|left|right|between|bar)\b/g)].map(match => match[1]);
+      if (sides.length !== 1) continue;
+      if (sides[0] === 'bottom') remove.add(index);
+      if (sides[0] === 'top') remove.add(index + 2);
+    }
+    for (const index of remove) parts[index] = parts[index].replace(border(parts[index]), '');
+    return parts.join('');
+  }
+
   async function previewBytes(bytes) {
     await previewTools();
     const zip = await window.JSZip.loadAsync(bytes);
+    for (const name of Object.keys(zip.files).filter(name => /^word\/(header|footer)\d+\.xml$/.test(name))) {
+      zip.file(name, previewLetterheadBorders(await zip.file(name).async('string')));
+    }
     const image = await fetch(new URL('offer-letterhead-preview.png', scriptBase));
     if (!image.ok) throw new Error('Letterhead preview could not load.');
     zip.file('word/media/image1-preview.png', await image.arrayBuffer());
@@ -463,6 +486,7 @@
 
   api.fillXml = fillXml;
   api.buildDocx = buildDocx;
+  api.previewLetterheadBorders = previewLetterheadBorders;
   api.addMonth = addMonth;
 })();
 
