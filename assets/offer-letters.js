@@ -9,7 +9,7 @@
   const wordType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const scripts = new Map();
   const html = value => String(value ?? '').replace(/[&<>"']/g, character => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[character]));
-  const money = value => Number(value).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = value => Number(value).toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const dateLabel = value => new Date(value + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const allowed = () => Boolean(state.session && isSuperUser());
