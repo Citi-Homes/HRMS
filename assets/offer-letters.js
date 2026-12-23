@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const api = window.CitiOfferProduction = {};
-  const templateVersion = '803d2f0a77e446bcca7344d64f4d945c07be75ab05022e61995ff6a52cca7de5';
+  const templateVersion = 'cc685e1485b0d9ce85c98982415c203b0e5523cc8eb182828702fc0611e3ed3b';
   const scriptBase = new URL('.', document.currentScript.src);
   const category = 'Team Members (Factory Workers)';
   const address = 'Umm Al Quwain, United Arab Emirates';
@@ -93,7 +93,7 @@
   }
   async function template() {
     if (!templatePromise) templatePromise = (async () => {
-      const response = await fetch(new URL('factory-offer-letterhead.docx', scriptBase));
+      const response = await fetch(new URL('factory-offer-pdf-letterhead.docx', scriptBase));
       if (!response.ok) throw new Error('The offer template could not load. Try again.');
       const bytes = await response.arrayBuffer();
       const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -266,15 +266,27 @@
     if (!active() || panel !== root || request !== previewRequest) return;
     const body = document.createElement('div');
     const style = document.createElement('div');
+    const packageZip = await window.JSZip.loadAsync(bytes);
+    const pdfLetterhead = packageZip.file('word/media/offer-letterhead-pdf.png');
     await window.docx.renderAsync(rendered, body, style, {
       className: 'offer-docx', inWrapper: false, breakPages: true,
       ignoreWidth: false, ignoreHeight: false, ignoreFonts: false,
-      renderHeaders: true, renderFooters: true, ignoreLastRenderedPageBreak: false,
+      renderHeaders: !pdfLetterhead, renderFooters: !pdfLetterhead, ignoreLastRenderedPageBreak: false,
       useBase64URL: true
     });
+    if (pdfLetterhead) {
+      const background = 'url("data:image/png;base64,' + await pdfLetterhead.async('base64') + '")';
+      body.querySelectorAll('section.offer-docx').forEach(page => {
+        page.style.backgroundImage = background;
+        page.style.backgroundSize = '100% 100%';
+        page.style.backgroundRepeat = 'no-repeat';
+        page.style.printColorAdjust = 'exact';
+        page.style.webkitPrintColorAdjust = 'exact';
+      });
+    }
     if (!active() || panel !== root || request !== previewRequest) return;
     root.querySelector('#offerPreview').replaceChildren(style, body);
-    preview = { bytes, signature: JSON.stringify(offer), node: root.querySelector('#offerPreview') };
+    preview = { bytes, signature: JSON.stringify(offer), node: root.querySelector('#offerPreview'), pdfLetterhead: Boolean(pdfLetterhead) };
     message('Preview ready. Review the offer before issuing.');
     return bytes;
   }
@@ -347,7 +359,8 @@
     if (!target) throw new Error('Allow pop-ups to print or save the offer as PDF.');
     const doc = target.document;
     doc.title = record ? reference(record) : 'Draft Offer Letter';
-    doc.head.innerHTML = '<meta charset="utf-8"><style>@page{size:A4;margin:0}html,body{margin:0;padding:0;background:#fff}section.offer-docx{box-shadow:none!important;margin:0!important;break-after:page}section.offer-docx:last-child{break-after:auto}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style>';
+    const isLetter = preview.pdfLetterhead;
+    doc.head.innerHTML = '<meta charset="utf-8"><style>@page{size:' + (isLetter ? 'Letter' : 'A4') + ';margin:0}html,body{margin:0;padding:0;background:#fff}section.offer-docx{box-shadow:none!important;margin:0!important;break-after:page}section.offer-docx:last-child{break-after:auto}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style>';
     doc.body.append(doc.importNode(preview.node, true));
     await doc.fonts.ready;
     await Promise.all([...doc.images].map(image => image.complete ? Promise.resolve() : new Promise(resolve => {
