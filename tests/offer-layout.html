@@ -1,16 +1,16 @@
 <!doctype html><meta charset="utf-8"><title>Offer letter layout check</title>
 <style>body{background:#dde4df;margin:16px}#status{font:16px sans-serif}#preview{width:900px}</style>
 <p id="status">Checking the offer layout…</p><div id="preview"></div>
-<script src="../assets/offer-letters.js?v=fixed-pages6"></script>
+<script src="../assets/offer-letters.js?v=three-pages7"></script>
 <script>
 (async()=>{
-const source=await (await fetch('../assets/factory-offer-pdf-letterhead.docx')).arrayBuffer();
+const source=await (await fetch('../assets/factory-offer-a4-letterhead.docx')).arrayBuffer();
 const api=window.CitiOfferProduction;
 const bytes=await api.buildDocx(source,{full_name:'Sample Factory Worker',offer_date:'2026-12-23',joining_date:'2027-01-23',job_title:'Factory Operator',department:'Production',reporting_to:'Manager Operations',basic:1800,allowance:1200,gross:3000,post_probation_salary:3500,overtime_eligible:true});
 const layout=await api.renderPreview(bytes,document.querySelector('#preview'));
 const pages=[...layout.node.querySelectorAll('section.offer-docx')];
-if(pages.length<2)throw Error('Expected multiple pages');
-for(const page of pages){const rect=page.getBoundingClientRect(),body=page.querySelector('article').getBoundingClientRect();if(Math.abs(rect.width-816)>1||Math.abs(rect.height-1056)>1||body.top<rect.top+143||body.bottom>rect.bottom-119)throw Error('Incorrect page boundaries');}
+if(pages.length!==3)throw Error('Expected three pages, found '+pages.length);
+for(const page of pages){const rect=page.getBoundingClientRect(),body=page.querySelector('article').getBoundingClientRect();if(Math.abs(rect.width-794)>1||Math.abs(rect.height-1122.667)>1||body.top<rect.top+132||body.bottom>rect.bottom-105)throw Error('Incorrect page boundaries');}
 document.querySelector('#status').textContent='Passed: '+pages.length+' fixed-size pages; body stays clear of the header and footer.';
 })().catch(e=>document.querySelector('#status').textContent='Failed: '+e.message);
 </script>

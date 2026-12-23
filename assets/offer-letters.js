@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const api = window.CitiOfferProduction = {};
-  const templateVersion = 'cc685e1485b0d9ce85c98982415c203b0e5523cc8eb182828702fc0611e3ed3b';
+  const templateVersion = '75001fa0a26fb034290786884741b99a0753ef5ef650120ad71137cbbe686236';
   const scriptBase = new URL('.', document.currentScript.src);
   const category = 'Team Members (Factory Workers)';
   const address = 'Umm Al Quwain, United Arab Emirates';
@@ -93,7 +93,7 @@
   }
   async function template() {
     if (!templatePromise) templatePromise = (async () => {
-      const response = await fetch(new URL('factory-offer-pdf-letterhead.docx', scriptBase));
+      const response = await fetch(new URL('factory-offer-a4-letterhead.docx', scriptBase));
       if (!response.ok) throw new Error('The offer template could not load. Try again.');
       const bytes = await response.arrayBuffer();
       const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -292,15 +292,15 @@
         let page, article;
         const nextPage = () => {
           page = source.cloneNode(false);
-          Object.assign(page.style, {width:'612pt',height:'792pt',minHeight:'792pt',maxHeight:'792pt',boxSizing:'border-box',
-            padding:'108pt 58pt 90pt 57pt',backgroundImage:background,backgroundSize:'612pt 792pt',backgroundRepeat:'no-repeat',
+          Object.assign(page.style, {height:source.style.minHeight,maxHeight:source.style.minHeight,boxSizing:'border-box',
+            backgroundImage:background,backgroundSize:source.style.width+' '+source.style.minHeight,backgroundRepeat:'no-repeat',
             printColorAdjust:'exact',webkitPrintColorAdjust:'exact'});
           article = document.createElement('article');
           article.style.display = 'flow-root';
           page.append(article);
           source.before(page);
         };
-        const overflows = () => article.getBoundingClientRect().bottom > page.getBoundingClientRect().bottom - 120 + .5;
+        const overflows = () => article.getBoundingClientRect().bottom > page.getBoundingClientRect().bottom - parseFloat(getComputedStyle(page).paddingBottom) + .5;
         nextPage();
         for (const block of blocks) {
           article.append(block);
@@ -313,7 +313,8 @@
       }
     }
     isolated.style.visibility = '';
-    return { node: content, pdfLetterhead: Boolean(pdfLetterhead) };
+    const firstPage = body.querySelector('section.offer-docx');
+    return { node: content, pdfLetterhead: Boolean(pdfLetterhead), paperSize: firstPage ? firstPage.style.width+' '+firstPage.style.minHeight : 'A4' };
   }
 
   async function showPreview(offer, bytes) {
@@ -397,8 +398,7 @@
     if (!target) throw new Error('Allow pop-ups to print or save the offer as PDF.');
     const doc = target.document;
     doc.title = record ? reference(record) : 'Draft Offer Letter';
-    const isLetter = preview.pdfLetterhead;
-    doc.head.innerHTML = '<meta charset="utf-8"><style>@page{size:' + (isLetter ? 'Letter' : 'A4') + ';margin:0}html,body{margin:0;padding:0;background:#fff}section.offer-docx{box-shadow:none!important;margin:0!important;break-after:page}section.offer-docx:last-child{break-after:auto}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style>';
+    doc.head.innerHTML = '<meta charset="utf-8"><style>@page{size:' + preview.paperSize + ';margin:0}html,body{margin:0;padding:0;background:#fff}section.offer-docx{box-shadow:none!important;margin:0!important;break-after:page}section.offer-docx:last-child{break-after:auto}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style>';
     doc.body.append(doc.importNode(preview.node, true));
     await doc.fonts.ready;
     await Promise.all([...doc.images].map(image => image.complete ? Promise.resolve() : new Promise(resolve => {
