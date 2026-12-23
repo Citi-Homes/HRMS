@@ -353,6 +353,8 @@
     syncOwner();
     if (!allowed()) return;
     selected = true;
+    document.querySelector('#pageTitle').textContent = 'P&C Documentation';
+    setTopActions();
     document.querySelector('#dashboard').hidden = true;
     document.querySelector('#tablePage').hidden = false;
     document.querySelector('#dataTable').closest('.table-wrap').hidden = true;
