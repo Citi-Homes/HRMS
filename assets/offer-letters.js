@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const api = window.CitiOfferProduction = {};
-  const templateVersion = '30065a39e76a056362f56c85686c611287d2e1e28f3938118e0654c27b437589';
+  const templateVersion = '803d2f0a77e446bcca7344d64f4d945c07be75ab05022e61995ff6a52cca7de5';
   const scriptBase = new URL('.', document.currentScript.src);
   const category = 'Team Members (Factory Workers)';
   const address = 'Umm Al Quwain, United Arab Emirates';
@@ -93,7 +93,7 @@
   }
   async function template() {
     if (!templatePromise) templatePromise = (async () => {
-      const response = await fetch(new URL('factory-offer-template.docx', scriptBase));
+      const response = await fetch(new URL('factory-offer-letterhead.docx', scriptBase));
       if (!response.ok) throw new Error('The offer template could not load. Try again.');
       const bytes = await response.arrayBuffer();
       const digest = await crypto.subtle.digest('SHA-256', bytes);
