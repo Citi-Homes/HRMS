@@ -14,6 +14,7 @@
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const allowed = () => Boolean(state.session && isSuperUser());
   let selected = false;
+  let showDeleted = false;
   let owner;
   let root;
   let record = null;
@@ -50,7 +51,7 @@
   function syncOwner() {
     const user = state.session?.user?.id;
     if (owner !== user) {
-      owner = user; record = null; values = defaults(); dirty = false; selected = false; preview = null;
+      owner = user; record = null; values = defaults(); dirty = false; selected = false; showDeleted = false; preview = null;
     }
   }
 
@@ -351,25 +352,30 @@
 
   async function history() {
     const panel = root;
-    const { data, error } = await client.from('hrms_offer_letters')
+    let query = client.from('hrms_offer_letters')
       .select('id,record_number,status,revision,values,created_at,issued_at,accepted_at')
       .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(100);
+    query = showDeleted ? query.not('deleted_at', 'is', null) : query.is('deleted_at', null);
+    const { data, error } = await query;
     if (!active() || panel !== root) return;
     const target = root.querySelector('#offerHistory');
     if (error) {
       target.textContent = 'Offer history could not load. ' + error.message;
       return;
     }
-    target.innerHTML = data.length ? '<div class="of-table-scroll"><table class="of-history"><thead><tr><th>Reference</th><th>Candidate</th><th>Role</th><th>Offer date</th><th>Status</th><th></th></tr></thead><tbody>' +
+    const toggle = '<div class="of-actions"><button type="button" data-offer-action="deleted-view">' + (showDeleted ? 'Back to offer history' : 'Deleted offers') + '</button></div>';
+    target.innerHTML = toggle + (data.length ? '<div class="of-table-scroll"><table class="of-history"><thead><tr><th>Reference</th><th>Candidate</th><th>Role</th><th>Offer date</th><th>Status</th><th></th></tr></thead><tbody>' +
       data.map(row => '<tr><td>' + html(reference(row)) + '</td><td>' + html(row.values.full_name) + '</td><td>' + html(row.values.job_title) +
         '</td><td>' + html(dateLabel(row.values.offer_date)) + '</td><td>' + html(row.status) +
-        '</td><td><button type="button" data-offer-open="' + html(row.id) + '">Open</button></td></tr>').join('') + '</tbody></table></div>'
-      : '<p>No offers saved yet.</p>';
+        '</td><td><div class="of-row-actions">' + (showDeleted
+          ? '<button type="button" data-offer-restore="' + html(row.id) + '" data-offer-revision="' + row.revision + '">Restore</button>'
+          : '<button type="button" data-offer-open="' + html(row.id) + '">Open</button><button type="button" class="of-delete" data-offer-delete="' + html(row.id) + '" data-offer-revision="' + row.revision + '">Delete</button>') + '</div></td></tr>').join('') + '</tbody></table></div>'
+      : '<p>' + (showDeleted ? 'No deleted offers.' : 'No offers saved yet.') + '</p>');
   }
 
   async function open(id) {
     if (dirty && !confirm('Discard unsaved changes and open this offer?')) return;
-    const { data, error } = await client.from('hrms_offer_letters').select('*').eq('id', id).single();
+    const { data, error } = await client.from('hrms_offer_letters').select('*').eq('id', id).is('deleted_at', null).single();
     if (error) throw error;
     if (!active()) return;
     record = data; values = data.values; dirty = false; preview = null;
@@ -488,7 +494,9 @@
     root.addEventListener('click', async event => {
       const action = event.target.closest('[data-offer-action]')?.dataset.offerAction;
       const id = event.target.closest('[data-offer-open]')?.dataset.offerOpen;
-      if ((!action && !id) || busy || !active()) return;
+      const deletion = event.target.closest('[data-offer-delete], [data-offer-restore]');
+      if ((!action && !id && !deletion) || busy || !active()) return;
+      if (deletion?.dataset.offerDelete && !confirm('Delete this offer from history? You can restore it from Deleted offers.')) return;
       if (action === 'new') {
         if (dirty && !confirm('Discard unsaved changes and start a new offer?')) return;
         record = null; values = defaults(); dirty = false; preview = null; previewRequest++;
@@ -498,6 +506,20 @@
       root.querySelectorAll('button').forEach(button => { button.disabled = true; });
       form.inert = true;
       try {
+        if (action === 'deleted-view') { showDeleted = !showDeleted; await history(); }
+        if (deletion) {
+          const deleted = Boolean(deletion.dataset.offerDelete);
+          const offerId = deletion.dataset.offerDelete || deletion.dataset.offerRestore;
+          const { error } = await client.rpc('set_hrms_offer_letter_deleted', {p_id:offerId,p_revision:Number(deletion.dataset.offerRevision),p_deleted:deleted});
+          if (error) throw error;
+          if (!active()) return;
+          if (deleted && record?.id === offerId) {
+            record = null; values = defaults(); dirty = false; preview = null; previewRequest++;
+            root.querySelector('#offerPreview').textContent = 'Enter the offer details, then select Preview offer.';
+          }
+          message(deleted ? 'Offer deleted. You can restore it from Deleted offers.' : 'Offer restored to history.');
+          await history();
+        }
         if (id) await open(id);
         if (action === 'preview') { values = validate(readValues()); await showPreview(values); }
         if (action === 'save') await save(false);

@@ -19,6 +19,7 @@
 .of-table-scroll{overflow:auto}.of-history{width:100%;min-width:650px!important;border-collapse:collapse;table-layout:auto!important}
 .of-history :is(th,td){font:14px/1.4 Inter,"Segoe UI",sans-serif!important;padding:10px!important;white-space:normal!important;text-align:left!important;border-bottom:1px solid #203a301f;min-width:0!important;width:auto!important}
 .of-history th{background:#e7f0eb;color:#325542}
+.of-row-actions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}.of-history button.of-delete{color:#a33333!important;border-color:#e8baba!important}
 @media(max-width:1100px){.of-layout{grid-template-columns:minmax(0,1fr)}.of-preview{max-height:72dvh}.of-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:550px){.of-fields{grid-template-columns:minmax(0,1fr)}.of-card{padding:14px}}
 
