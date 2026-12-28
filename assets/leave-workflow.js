@@ -81,17 +81,22 @@
   const employeeOptions = visibleEmployeeOptions;
   visibleEmployeeOptions = () => state.page==='leave_management' ? choices.map(employeeDisplay) : employeeOptions();
   const balanceFor = leaveBalanceForEmployee;
-  leaveBalanceForEmployee = (value,excludingId) => {
+  leaveBalanceForEmployee = (value,excludingId,asOfValue=null) => {
     const e=state.page==='leave_management' && findChoice(value);
-    if (!e) return balanceFor(value,excludingId);
+    if (!e) return balanceFor(value,excludingId,asOfValue);
     const excluded=excludingId && (state.rows.leave_management || []).find(r=>String(r.id)===String(excludingId) && r.approval_status==='Approved' && r.leave_type==='Annual Leave');
     const used=Math.max(0,Number(e.used || 0)-Number(excluded?.requested_days || 0));
-    return {employee:e,accrued:Number(e.accrued || 0),used,remaining:Math.max(0,Number(e.accrued || 0)-used)};
+    const asOf=asOfValue ? parseAppDate(asOfValue) : null;
+    const accrued=asOf && e.joining_date ? annualAccruedDays(e.joining_date,asOf) : Number(e.accrued || 0);
+    return {employee:e,accrued,used,remaining:Math.max(0,Number(accrued || 0)-used)};
   };
   const probation = probationInfoForEmployee;
-  probationInfoForEmployee = value => {
+  probationInfoForEmployee = (value,asOfValue=null) => {
     const e=state.page==='leave_management' && findChoice(value);
-    return e ? {record:e,completed:e.probation_completed,status:e.probation_completed?'Completed':'Under Probation',completionDate:null,source:'Employee Master'} : probation(value);
+    if (!e) return probation(value,asOfValue);
+    const asOf=asOfValue ? parseAppDate(asOfValue) : parseAppDate(todayIso());
+    const completed=e.probation_completion_date ? parseAppDate(e.probation_completion_date)<=asOf : Boolean(e.probation_completed);
+    return {record:e,completed,status:completed?'Completed':'Under Probation',completionDate:e.probation_completion_date || null,source:'Employee Master'};
   };
   canApproveLeaveRow = row => row.approval_stage==='manager'
     ? row.line_manager_email===normalizedEmail()
@@ -117,7 +122,7 @@
     document.querySelector('#pageTitle').textContent=page.label;
     document.querySelector('#pageTools').textContent='Loading your leave records…';
     document.querySelector('#dataTable').innerHTML='';
-    const result=await client.rpc('get_leave_employee_options');
+    const result=await client.rpc('get_leave_employee_options_v2');
     if(serial!==request || state.page!=='leave_management' || normalizedEmail()!==email) return;
     if(result.error){document.querySelector('#pageTools').textContent=result.error.message;return;}
     choices=result.data || [];
