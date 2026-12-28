@@ -132,6 +132,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script>
     window.CITI_HOMES_SUPABASE = {
       url: "https://xcddssirxwhywvhspica.supabase.co",
@@ -881,7 +882,7 @@ const summaryEmployee = currentLeaveEmployee();
     table.innerHTML = "";
   } else {
     table.innerHTML = `
-      <thead><tr><th>Sr. No</th><th>Employee</th><th>Leave Category</th><th>Start Date</th><th>End Date</th><th>Requested Days</th><th>Accrued Annual</th><th>Used Annual</th><th>Remaining Annual</th><th>Status</th><th>Leave Settlement</th><th>Remarks</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Sr. No</th><th>Employee</th><th>Leave Category</th><th>Start Date</th><th>End Date</th><th>Requested Days</th><th>Accrued Annual</th><th>Used Annual</th><th>Remaining Annual</th><th>Status</th><th>Leave Settlement</th><th>Attachment</th><th>Remarks</th><th>Actions</th></tr></thead>
       <tbody>
         ${rows.map((row, index) => {
           const requestedDays = Number(row.requested_days || daysBetweenInclusive(row.start_date, row.end_date));
@@ -904,6 +905,7 @@ const summaryEmployee = currentLeaveEmployee();
               <td><span class="readonly-cell highlighted-balance">${remaining}</span></td>
               <td><span class="view-only-pill">${escapeHtml(status)}</span></td>
               <td><span class="view-only-pill">${escapeHtml(row.leave_settlement || "No")}</span></td>
+              <td>${row.attachment_path ? `<button type="button" class="save-button" data-open-leave-attachment="${escapeHtml(row.attachment_path)}">Open JPEG</button>` : `<span class="readonly-cell">-</span>`}</td>
               <td><span class="readonly-cell wide-text">${escapeHtml(row.remarks || "-")}</span></td>
               <td class="row-actions">
                 ${canApproveLeaveRow(row) && status !== "Approved" ? `<button type="button" class="save-button" data-approve-leave="${row.id}">Approve</button>` : ""}
@@ -1882,6 +1884,13 @@ document.addEventListener("change", async (event) => {
       .leave-adjustment-status { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 18px; align-items: center; margin-top: 14px; border-radius: 14px; padding: 13px 16px; border: 1px solid rgba(85, 125, 72, .35); background: rgba(232, 244, 226, .48); color: #49683f; font-weight: 800; }
       .leave-adjustment-status.invalid { border-color: rgba(172, 73, 52, .42); background: rgba(255, 237, 231, .55); color: #a54231; }
       .leave-adjustment-note { grid-column: 1 / -1; margin: 10px 0 0; color: #6f675d; font-size: 13px; font-weight: 700; }
+      .leave-attachment-panel { grid-column: 1 / -1; border: 1px solid rgba(85, 125, 72, .28); border-radius: 16px; padding: 14px; background: linear-gradient(145deg, rgba(255,255,255,.52), rgba(225,240,226,.26)); }
+      .leave-attachment-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; color: #365342; }
+      .leave-attachment-heading > span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #326a57; color: #fff; font-size: 11px; font-weight: 800; }
+      .leave-attachment-heading strong, .leave-attachment-heading small { display: block; }
+      .leave-attachment-heading small { margin-top: 2px; color: #6f675d; font-size: 12px; }
+      .leave-attachment-panel input[type=file] { width: 100%; min-height: 42px; padding: 9px 12px; border: 1px dashed rgba(50,106,87,.42); border-radius: 11px; background: rgba(255,255,255,.5); }
+      .leave-attachment-status { margin: 8px 0 0; color: #5d6f64; font-size: 12px; font-weight: 700; }
       @media (max-width: 900px) { .leave-application-form, .leave-adjustment-grid { grid-template-columns: 1fr; } }
     `;
     document.head.appendChild(style);
@@ -1889,6 +1898,88 @@ document.addEventListener("change", async (event) => {
 
   function numberValue(input) {
     return Number(input?.value || 0);
+  }
+
+  const LEAVE_ATTACHMENT_MAX = 200 * 1024;
+
+  function attachmentCanvasBlob(canvas, quality) {
+    return new Promise(function (resolve, reject) {
+      canvas.toBlob(function (blob) { blob ? resolve(blob) : reject(new Error("Could not convert the attachment to JPEG.")); }, "image/jpeg", quality);
+    });
+  }
+
+  async function imageCanvas(file) {
+    var bitmap = null;
+    if (window.createImageBitmap) {
+      try { bitmap = await window.createImageBitmap(file); } catch (_) {}
+    }
+    if (bitmap) {
+      var max = 1800, scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+      var canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close?.();
+      return canvas;
+    }
+    return await new Promise(function (resolve, reject) {
+      var image = new Image();
+      image.onload = function () {
+        var max = 1800, scale = Math.min(1, max / Math.max(image.naturalWidth, image.naturalHeight));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(image.src); resolve(canvas);
+      };
+      image.onerror = function () { URL.revokeObjectURL(image.src); reject(new Error("The selected image could not be read.")); };
+      image.src = URL.createObjectURL(file);
+    });
+  }
+
+  async function pdfCanvas(file) {
+    if (!window.pdfjsLib) throw new Error("PDF conversion is not available. Please try again or select an image file.");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    var pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    var pages = [];
+    var targetWidth = 1400;
+    var totalHeight = 0;
+    for (var i = 1; i <= pdf.numPages; i += 1) {
+      var page = await pdf.getPage(i);
+      var base = page.getViewport({ scale: 1 });
+      var viewport = page.getViewport({ scale: Math.min(1.35, targetWidth / base.width) });
+      pages.push({ page: page, viewport: viewport }); totalHeight += Math.ceil(viewport.height) + 12;
+    }
+    if (totalHeight > 18000) throw new Error("This PDF has too many pages to fit into one JPEG. Please attach a shorter PDF.");
+    var canvas = document.createElement("canvas"); canvas.width = targetWidth; canvas.height = totalHeight;
+    var context = canvas.getContext("2d"); context.fillStyle = "#ffffff"; context.fillRect(0, 0, canvas.width, canvas.height);
+    var y = 0;
+    for (var entry of pages) { await entry.page.render({ canvasContext: context, viewport: entry.viewport, transform: [1, 0, 0, 1, 0, y] }).promise; y += Math.ceil(entry.viewport.height) + 12; }
+    return canvas;
+  }
+
+  async function compressLeaveAttachment(file) {
+    if (!file) return null;
+    var type = String(file.type || "").toLowerCase();
+    if (!(type === "application/pdf" || type === "image/jpeg" || type === "image/jpg" || type === "image/png" || /\.(pdf|jpe?g|png)$/i.test(file.name || ""))) throw new Error("Attach only a PDF, JPG, JPEG, or PNG file.");
+    var canvas = type === "application/pdf" || /\.pdf$/i.test(file.name || "") ? await pdfCanvas(file) : await imageCanvas(file);
+    var quality = 0.86, blob = null;
+    for (var attempt = 0; attempt < 10; attempt += 1) {
+      blob = await attachmentCanvasBlob(canvas, quality);
+      if (blob.size <= LEAVE_ATTACHMENT_MAX) return { blob: blob, name: (file.name || "leave-attachment").replace(/\.[^.]+$/, "") + ".jpg", size: blob.size, mime: "image/jpeg" };
+      if (quality > 0.42) quality -= 0.08;
+      else { canvas.width = Math.max(480, Math.round(canvas.width * 0.82)); canvas.height = Math.max(480, Math.round(canvas.height * 0.82)); quality = 0.72; }
+    }
+    throw new Error("The attachment could not be compressed below 200 KB. Please choose a smaller file.");
+  }
+
+  async function uploadLeaveAttachment(leaveId, attachment) {
+    if (!attachment || !leaveId) return;
+    var path = normalizedEmail() + "/" + (window.crypto?.randomUUID ? window.crypto.randomUUID() : String(Date.now()) + "-" + Math.random().toString(36).slice(2)) + ".jpg";
+    var upload = await client.storage.from("leave-attachments").upload(path, attachment.blob, { contentType: "image/jpeg", upsert: false });
+    if (upload.error) throw upload.error;
+    var linked = await client.rpc("attach_leave_document", { p_leave_id: Number(leaveId), p_path: path, p_name: attachment.name, p_size: attachment.size, p_mime: attachment.mime });
+    if (linked.error) { await client.storage.from("leave-attachments").remove([path]); throw linked.error; }
   }
 
   function leaveFormEmployeeValue() {
@@ -1986,9 +2077,20 @@ document.addEventListener("change", async (event) => {
       </section>
       <label>Leave Settlement<select data-field="leave_settlement"><option>No</option><option>Yes</option></select></label>
       <label class="full-span">Reason / Remarks<textarea data-field="remarks" rows="3" placeholder="Enter reason or remarks..."></textarea></label>
+      <section class="leave-attachment-panel full-span"><div class="leave-attachment-heading"><span>ATT</span><div><strong>Leave attachment</strong><small>Optional supporting document</small></div></div><input id="leaveAttachment" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"><p id="leaveAttachmentStatus" class="leave-attachment-status">PDF, JPG, JPEG and PNG are automatically converted to a JPEG of 200 KB or less.</p></section>
       <button type="submit" class="full-span">Submit Leave Application</button>
     `;
     var form = $("#recordForm");
+    form.__leaveAttachment = null;
+    form.querySelector("#leaveAttachment")?.addEventListener("change", async function (event) {
+      var status = form.querySelector("#leaveAttachmentStatus");
+      var file = event.target.files?.[0];
+      form.__leaveAttachment = null;
+      if (!file) { if (status) status.textContent = "PDF, JPG, JPEG and PNG are automatically converted to a JPEG of 200 KB or less."; return; }
+      if (status) status.textContent = "Compressing attachment…";
+      try { form.__leaveAttachment = await compressLeaveAttachment(file); if (status) status.textContent = "Ready: " + form.__leaveAttachment.name + " · " + Math.ceil(form.__leaveAttachment.size / 1024) + " KB JPEG"; }
+      catch (error) { event.target.value = ""; if (status) status.textContent = error.message || "Attachment could not be prepared."; }
+    });
     form.querySelectorAll('[data-field="start_date"], [data-field="end_date"]').forEach(function (input) {
       input.addEventListener("change", function () { recalculateRequestedDays(form, true); });
     });
@@ -2049,7 +2151,10 @@ document.addEventListener("change", async (event) => {
       if (submitButton?.disabled) return;
       if (submitButton) submitButton.disabled = true;
       try {
-        await submitLeaveRequest(row);
+        var attachment = form.__leaveAttachment;
+        var submitted = await submitLeaveRequest(row);
+        var leaveId = Number(submitted?.id || submitted?.[0]?.id || 0);
+        if (attachment) await uploadLeaveAttachment(leaveId, attachment);
         state.rows[page.table] = await fetchRows(page.table);
         form.reset();
         await showPage(state.page);
@@ -2060,6 +2165,20 @@ document.addEventListener("change", async (event) => {
       alert(error.message || error);
     }
   }, true);
+
+  document.addEventListener("click", async function (event) {
+    var button = event.target.closest("[data-open-leave-attachment]");
+    if (!button) return;
+    var popup = window.open("about:blank", "_blank");
+    try {
+      button.disabled = true;
+      var result = await client.storage.from("leave-attachments").createSignedUrl(button.dataset.openLeaveAttachment, 300);
+      if (result.error) throw result.error;
+      if (popup) popup.location.href = result.data.signedUrl;
+      else window.location.href = result.data.signedUrl;
+    } catch (error) { if (popup) popup.close(); alert(error.message || "Could not open the attachment."); }
+    finally { button.disabled = false; }
+  });
 })();
 </script>
 <script>
