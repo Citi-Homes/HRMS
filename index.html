@@ -2040,7 +2040,7 @@ document.addEventListener("change", async (event) => {
     if (!status) return balanced;
     status.classList.toggle("invalid", !balanced);
     status.innerHTML = balanced
-      ? `<span>Leave Accrued as of Today + Remaining Days must equal Requested Days: ${requested} day(s).</span><strong>Balanced: ${annualDays} + ${remainingDays} = ${requested}</strong>`
+      ? `<span>Leave Accrued through From Date + Remaining Days must equal Requested Days: ${requested} day(s).</span><strong>Balanced: ${annualDays} + ${remainingDays} = ${requested}</strong>`
       : `<span>Total must equal Requested Days: ${requested || 0} day(s).</span><strong>Current total: ${annualDays + remainingDays}</strong>`;
     return balanced;
   }
@@ -2081,7 +2081,7 @@ document.addEventListener("change", async (event) => {
             <span class="balance-value">${availableAnnual} days</span>
             <small>Calculated through today</small>
           </div>
-          <label class="adjustment-tile"><strong>Leave Accrued as of Today</strong>
+          <label class="adjustment-tile"><strong>Leave Accrued through From Date</strong>
             <input data-adjustment-field="annual_days" type="number" min="0" step="0.5" value="0">
           </label>
           <label class="adjustment-tile"><strong>Remaining Days</strong>
@@ -2173,7 +2173,7 @@ document.addEventListener("change", async (event) => {
       row.used = isAnnual ? annualDays : null;
       row.remaining = isAnnual ? remainingDays : null;
       var cleanRemarks = String(row.remarks || "").trim();
-      var adjustmentNote = `Adjustment: Leave Accrued as of Today ${annualDays} day(s), Remaining Days ${remainingDays} day(s), Type ${adjustmentType}.`;
+      var adjustmentNote = `Adjustment: Leave Accrued through From Date ${annualDays} day(s), Remaining Days ${remainingDays} day(s), Type ${adjustmentType}.`;
       row.remarks = cleanRemarks ? `${cleanRemarks} | ${adjustmentNote}` : adjustmentNote;
       var submitButton = form.querySelector('[type="submit"]');
       if (submitButton?.disabled) return;
