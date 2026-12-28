@@ -765,9 +765,10 @@ function approvedAnnualUsedByEmployee(employeeValue, rows = state.rows.leave_man
   }, 0);
 }
 
-function leaveBalanceForEmployee(employeeValue, excludingId = null) {
+function leaveBalanceForEmployee(employeeValue, excludingId = null, asOfValue = null) {
   const employee = employeeForLeave(employeeValue);
-  const accrued = annualAccruedDays(employee?.joining_date, new Date());
+  const asOf = asOfValue ? parseAppDate(asOfValue) : new Date();
+  const accrued = annualAccruedDays(employee?.joining_date, asOf || new Date());
   const used = approvedAnnualUsedByEmployee(employeeDisplay(employee) || employeeValue, state.rows.leave_management || [], excludingId);
   return { employee, accrued, used: Number(used.toFixed(2)), remaining: Number(Math.max(0, accrued - used).toFixed(2)) };
 }
@@ -787,11 +788,12 @@ function joiningChecklistForEmployee(employeeValue) {
   }) || null;
 }
 
-function probationInfoForEmployee(employeeValue) {
+function probationInfoForEmployee(employeeValue, asOfValue = null) {
   const employee = employeeForLeave(employeeValue) || (typeof employeeValue === "object" ? employeeValue : null);
   const employeeProbationDate = parseAppDate(employee?.probation_completion_date);
+  const asOf = parseAppDate(asOfValue) || parseAppDate(todayIso());
   if (employeeProbationDate) {
-    const completed = employeeProbationDate <= parseAppDate(todayIso());
+    const completed = employeeProbationDate <= asOf;
     return {
       record: employee,
       status: completed ? "Completed" : "Under Probation",
@@ -804,12 +806,12 @@ function probationInfoForEmployee(employeeValue) {
   const record = joiningChecklistForEmployee(employeeValue);
   const status = String(record?.probation_status || "Under Probation");
   const completionDate = parseAppDate(record?.probation_completion_date);
-  const completed = status.toLowerCase() === "completed" && completionDate && completionDate <= parseAppDate(todayIso());
+  const completed = status.toLowerCase() === "completed" && completionDate && completionDate <= asOf;
   return { record, status, completionDate, completed, source: "Joining Checklist" };
 }
 
-function annualLeaveEligibleForEmployee(employeeValue) {
-  return probationInfoForEmployee(employeeValue).completed;
+function annualLeaveEligibleForEmployee(employeeValue, asOfValue = null) {
+  return probationInfoForEmployee(employeeValue, asOfValue).completed;
 }
 
 function leaveEntitlementForEmployee(employee) {
@@ -1722,7 +1724,7 @@ $("#recordForm").addEventListener("submit", async (event) => {
     }
     const balance = leaveBalanceForEmployee(row.employee);
     const isAnnual = String(row.leave_type || "").toLowerCase() === "annual leave";
-    if (isAnnual && !annualLeaveEligibleForEmployee(row.employee)) {
+    if (isAnnual && !annualLeaveEligibleForEmployee(row.employee, row.start_date)) {
       throw new Error("Annual Leave is available only after the probation completion date is reached.");
     }
     row.accrued_to_date = isAnnual ? Math.round(balance.accrued) : null;
@@ -2009,6 +2011,22 @@ document.addEventListener("change", async (event) => {
     validateLeaveAdjustment(form);
   }
 
+  function refreshLeaveAccrual(form) {
+    var employeeValue = form.querySelector('[data-field="employee"]')?.value || leaveFormEmployeeValue();
+    var fromDate = form.querySelector('[data-field="start_date"]')?.value || null;
+    var balance = leaveBalanceForEmployee(employeeValue, null, fromDate);
+    var availableTile = form.querySelector('[data-balance-available]');
+    if (availableTile) {
+      var available = Math.round(Number(balance.remaining || 0));
+      availableTile.dataset.balanceAvailable = String(available);
+      var value = availableTile.querySelector('.balance-value');
+      if (value) value.textContent = available + ' days';
+      var note = availableTile.querySelector('small');
+      if (note) note.textContent = fromDate ? 'Calculated through ' + fromDate : 'Calculated through today';
+    }
+    defaultLeaveSplit(form);
+  }
+
   function validateLeaveAdjustment(form) {
     var requested = numberValue(form.querySelector('[data-field="requested_days"]'));
     var annualDays = numberValue(form.querySelector('[data-adjustment-field="annual_days"]'));
@@ -2057,7 +2075,7 @@ document.addEventListener("change", async (event) => {
           <div class="adjustment-tile" data-balance-available="${availableAnnual}">
             <strong>Available Annual Balance</strong>
             <span class="balance-value">${availableAnnual} days</span>
-            <small>Read only</small>
+            <small>Calculated through today</small>
           </div>
           <label class="adjustment-tile"><strong>Leave Accrued as of Today</strong>
             <input data-adjustment-field="annual_days" type="number" min="0" step="0.5" value="0">
@@ -2092,10 +2110,10 @@ document.addEventListener("change", async (event) => {
       catch (error) { event.target.value = ""; if (status) status.textContent = error.message || "Attachment could not be prepared."; }
     });
     form.querySelectorAll('[data-field="start_date"], [data-field="end_date"]').forEach(function (input) {
-      input.addEventListener("change", function () { recalculateRequestedDays(form, true); });
+      input.addEventListener("change", function () { recalculateRequestedDays(form, true); refreshLeaveAccrual(form); });
     });
     form.querySelector('[data-field="employee"]')?.addEventListener("change", function (event) {
-      var updatedBalance = leaveBalanceForEmployee(event.target.value);
+      var updatedBalance = leaveBalanceForEmployee(event.target.value, null, form.querySelector('[data-field="start_date"]')?.value || null);
       var availableTile = form.querySelector('[data-balance-available]');
       if (availableTile) {
         var updatedAvailable = Math.round(Number(updatedBalance.remaining || 0));
@@ -2138,9 +2156,9 @@ document.addEventListener("change", async (event) => {
         !["rejected", "cancelled"].includes(String(item.approval_status || "Pending").toLowerCase())
       );
       if (duplicateLeave) throw new Error("This leave request already exists for the selected employee and dates.");
-      var balance = leaveBalanceForEmployee(row.employee);
+      var balance = leaveBalanceForEmployee(row.employee, null, row.start_date);
       var isAnnual = String(row.leave_type || "").toLowerCase() === "annual leave";
-      if (isAnnual && !annualLeaveEligibleForEmployee(row.employee)) throw new Error("Annual Leave is available only after probation is completed in Joining Checklist.");
+      if (isAnnual && !annualLeaveEligibleForEmployee(row.employee, row.start_date)) throw new Error("Annual Leave is available only after probation is completed by the selected From Date.");
       row.accrued_to_date = isAnnual ? Math.round(balance.accrued) : null;
       row.used = isAnnual ? annualDays : null;
       row.remaining = isAnnual ? remainingDays : null;
