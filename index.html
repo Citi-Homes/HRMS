@@ -159,7 +159,7 @@ const pages = [
   { key: "access_control", label: "Access Control" }
 ];
 const columns = {
-  employees: ["employee_id", "name", "department", "designation", "nationality", "joining_date", "probation_completion_date", "employment_type", "visa_status", "emirates_id_expiry", "passport_expiry", "mobile", "emergency_contact", "status"],
+  employees: ["employee_id", "name", "date_of_birth", "religion", "department", "designation", "nationality", "joining_date", "probation_completion_date", "employment_type", "visa_status", "emirates_id_expiry", "passport_expiry", "mobile", "emergency_contact", "status"],
   recruitment: ["candidate", "cv_link", "position", "source", "mobile", "location", "gcc_experience", "total_experience", "current_salary", "expected_salary", "notice_period", "interview_date", "status"],
   interview_evaluation: ["candidate", "position", "department", "interviewer_names", "interview_date", "technical_knowledge", "position_specific_skills", "relevant_experience", "problem_solving_ability", "teamwork", "communication_skills", "confidence_professionalism", "recommended_salary", "final_notice_period", "final_decision", "final_remarks"],
   joining_checklist: ["employee", "offer_letter", "passport_copy", "visa", "emirates_id", "medical", "contract", "insurance", "bank_details", "probation_status", "probation_completion_date", "probation_remarks", "completed_pct"],
@@ -211,6 +211,7 @@ const $ = (selector) => document.querySelector(selector);
 
 function titleize(value) {
   if (value === "cv_link") return "CV Link";
+  if (value === "date_of_birth") return "Date of Birth";
   if (value === "probation_completion_date") return "Probation Completion Date";
   return value.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase());
 }
@@ -4589,7 +4590,12 @@ let payoutRequest=0; async function renderPayout() {return window.CitiPayrollPay
 })();
 </script>
 <script src="assets/payroll-payout.js?v=auto20261214"></script><link rel="stylesheet" href="assets/dashboard-v2.css?v=readable20261216">
-<script src="assets/dashboard-compact.js?v=timesheetaccess20261218"></script>
+<style id="employee-demographic-ratios-style">
+.dh-ratio-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0 8px;padding-top:10px;border-top:1px solid #355e4326}
+.dh-ratio-group{min-width:0}.dh-ratio-group h4{margin:0 0 6px;font-size:13px;color:#365342}.dh-ratio-row{display:grid;grid-template-columns:minmax(0,1fr) 38px 22px;gap:5px;align-items:center;padding:3px 0;color:#45604f;font-size:12px}.dh-ratio-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dh-ratio-row b{font-size:12px;text-align:right;color:#274d3b}.dh-ratio-row small{font-size:11px;text-align:right;color:#74857a}.dh-ratio-empty{margin:0;color:#74857a;font-size:12px}
+@media(max-width:720px){.dh-ratio-grid{grid-template-columns:1fr}}
+</style>
+<script src="assets/dashboard-compact.js?v=demographics20261223"></script>
 
 <script src="assets/salary-slips.js?v=letterhead20261216"></script>
 <link rel="stylesheet" href="assets/offer-letters.css?v=delete9">
