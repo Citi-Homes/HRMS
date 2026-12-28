@@ -2008,7 +2008,16 @@ document.addEventListener("change", async (event) => {
   function recalculateRequestedDays(form, resetSplit) {
     var start = form.querySelector('[data-field="start_date"]')?.value;
     var end = form.querySelector('[data-field="end_date"]')?.value;
+    var endInput = form.querySelector('[data-field="end_date"]');
     var requestedInput = form.querySelector('[data-field="requested_days"]');
+    if (endInput) endInput.min = start || '';
+    if (start && end && end < start) {
+      if (requestedInput) { requestedInput.value = ''; requestedInput.setCustomValidity('To Date must be on or after From Date.'); }
+      if (resetSplit) defaultLeaveSplit(form);
+      validateLeaveAdjustment(form);
+      return;
+    }
+    if (requestedInput) requestedInput.setCustomValidity('');
     var requested = daysBetweenInclusive(start, end);
     if (requestedInput) requestedInput.value = requested || "";
     if (resetSplit) defaultLeaveSplit(form);
@@ -2032,10 +2041,16 @@ document.addEventListener("change", async (event) => {
   }
 
   function validateLeaveAdjustment(form) {
+    var start = form.querySelector('[data-field="start_date"]')?.value || '';
+    var end = form.querySelector('[data-field="end_date"]')?.value || '';
     var requested = numberValue(form.querySelector('[data-field="requested_days"]'));
     var annualDays = numberValue(form.querySelector('[data-adjustment-field="annual_days"]'));
     var remainingDays = numberValue(form.querySelector('[data-adjustment-field="remaining_days"]'));
     var status = form.querySelector('[data-adjustment-status]');
+    if (start && end && end < start) {
+      if (status) { status.classList.add('invalid'); status.innerHTML = '<span>To Date must be on or after From Date.</span><strong>Choose a valid date range</strong>'; }
+      return false;
+    }
     var balanced = requested > 0 && Math.abs((annualDays + remainingDays) - requested) < 0.001;
     if (!status) return balanced;
     status.classList.toggle("invalid", !balanced);
