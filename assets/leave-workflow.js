@@ -6,15 +6,11 @@
   const findChoice = value => choices.find(e => [e.employee_id,e.name,employeeDisplay(e)].some(v => normalizePerson(v) === normalizePerson(value)));
   const allowedTable = canViewTable;
   canViewTable = table => {
-    if (isSuperUser()) return allowedTable(table);
     if (!state.session || !state.portalUser?.is_active) return false;
-    if (['employees','leave_management'].includes(table)) return true;
-    return samarpan() ? false : allowedTable(table);
+    return allowedTable(table);
   };
   const allowedPage = canViewPage;
-  canViewPage = page => !isSuperUser() && samarpan()
-    ? ['dashboard','leave_management'].includes(page.key) : allowedPage(page);
-  canRequestLeave = () => Boolean(state.session && state.portalUser?.is_active);
+  canViewPage = page => allowedPage(page);
   const exportTable = canExportTable;
   canExportTable = table => table === 'leave_management' ? isSuperUser() : exportTable(table);
   const visible = rowVisibleByHierarchy;
