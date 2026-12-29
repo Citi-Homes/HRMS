@@ -4058,7 +4058,7 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
     $("#tablePage").hidden = true;
     $("#pageTitle").textContent = "Payroll";
     setTopActions();
-    $("#dashboard").innerHTML = '<div class="salary-master"><header class="sm-heading"><div><p class="sm-eyebrow">Payroll / Team Members</p><h3>Salary Master</h3><p class="sm-muted">Manage agreed salary details for factory workers.</p></div><span class="sm-badge">Factory workers only</span></header><div class="sm-notice"><strong>Layout preview.</strong> Explore the salary form below. Salary saving, verification and history will be connected in the next step.</div><section class="sm-stats" aria-label="Salary Master summary"><article class="sm-card sm-stat"><span>Factory Workers</span><strong>' + workers().length + '</strong><p class="sm-muted">Linked from Employee Master</p></article><article class="sm-card sm-stat"><span>Salary Records</span><strong>—</strong><p class="sm-muted">Available after salary setup is connected</p></article><article class="sm-card sm-stat"><span>Overtime Eligibility</span><strong>Per worker</strong><p class="sm-muted">Choose in the salary details form</p></article></section><section class="sm-card"><div class="sm-toolbar"><div><h4 style="margin:0 0 5px">Worker salary details</h4><p id="smResultCount" class="sm-muted"></p></div><label class="sm-search"><span class="sm-muted">Find a worker</span><input id="smSearch" placeholder="Search name, employee ID or department" autocomplete="off"></label><button type="button" class="sm-primary" data-sm-add ' + (!workers().length ? "disabled" : "") + '>+ Add Salary Details</button></div><div class="sm-table-wrap"><table><thead><tr><th>Employee</th><th>Department</th><th>Basic / AED</th><th>Allowances / AED</th><th>Total / AED</th><th>OT eligible</th><th>Effective from</th><th>Salary status</th><th>Action</th></tr></thead><tbody id="smWorkerRows"></tbody></table></div></section><section class="sm-card"><h4 style="margin:0 0 12px">Working schedule</h4><div class="sm-policy"><span><strong>Standard:</strong> 08:00–17:00</span><span><strong>Break:</strong> 1 hour outside Ramadan</span><span><strong>Weekly off:</strong> Sunday</span></div><p class="sm-muted" style="margin-top:12px">Ramadan dates and timings will come from the calendar. Break timing and overtime calculation rules will be finalised before payroll processing is enabled.</p></section></div>';
+    $("#dashboard").innerHTML = '<div class="salary-master"><header class="sm-heading"><div><p class="sm-eyebrow">Payroll / Team Members</p><h3>Salary Master</h3><p class="sm-muted">Manage agreed salary details for factory workers.</p></div><span class="sm-badge">Factory workers only</span></header><div class="sm-notice"><strong>Layout preview.</strong> Explore the salary form below. Salary saving, verification and history will be connected in the next step.</div><section class="sm-stats" aria-label="Salary Master summary"><article class="sm-card sm-stat"><span>Factory Workers</span><strong>' + workers().length + '</strong><p class="sm-muted">Linked from Employee Master</p></article><article class="sm-card sm-stat"><span>Salary Records</span><strong>—</strong><p class="sm-muted">Available after salary setup is connected</p></article><article class="sm-card sm-stat"><span>Overtime Eligibility</span><strong>Per worker</strong><p class="sm-muted">Choose in the salary details form</p></article></section><section class="sm-card"><div class="sm-toolbar"><div><h4 style="margin:0 0 5px">Worker salary details</h4><p id="smResultCount" class="sm-muted"></p></div><label class="sm-search"><span class="sm-muted">Find a worker</span><input id="smSearch" placeholder="Search name, employee ID or department" autocomplete="off"></label><button type="button" class="sm-secondary" data-sm-export>Export Excel</button><button type="button" class="sm-primary" data-sm-add ' + (!workers().length ? "disabled" : "") + '>+ Add Salary Details</button></div><div class="sm-table-wrap"><table><thead><tr><th>Employee</th><th>Department</th><th>Basic / AED</th><th>Allowances / AED</th><th>Total / AED</th><th>OT eligible</th><th>Effective from</th><th>Salary status</th><th>Action</th></tr></thead><tbody id="smWorkerRows"></tbody></table></div></section><section class="sm-card"><h4 style="margin:0 0 12px">Working schedule</h4><div class="sm-policy"><span><strong>Standard:</strong> 08:00–17:00</span><span><strong>Break:</strong> 1 hour outside Ramadan</span><span><strong>Weekly off:</strong> Sunday</span></div><p class="sm-muted" style="margin-top:12px">Ramadan dates and timings will come from the calendar. Break timing and overtime calculation rules will be finalised before payroll processing is enabled.</p></section></div>';
     $("#smSearch").value = query;
     $("#smSearch").addEventListener("input", (event) => {query = event.target.value;renderWorkers();});
     renderWorkers();
@@ -4154,6 +4154,19 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
       button.textContent = "Revise salary";
     });
   }
+  function exportSalaryMaster() {
+    if (!allowed()) throw new Error("Salary Master access is required.");
+    if (!window.XLSX) throw new Error("Excel export is not available. Refresh the page and try again.");
+    const data = [["Employee ID","Employee","Department","Basic (AED)","Housing (AED)","Transport (AED)","Food (AED)","Other allowance (AED)","Total salary (AED)","Overtime eligible","Effective from","Status"]];
+    workerRows().forEach((worker) => {
+      const salary = latest(worker.id) || {};
+      data.push([worker.employee_id || "", worker.name || "", worker.department || "", salary.basic ?? "", salary.housing ?? "", salary.transport ?? "", salary.food ?? "", salary.other ?? "", salary.total_salary ?? "", salary.overtime_eligible ? "Yes" : salary.id ? "No" : "", salary.effective_from || "", salary.id ? (salary.effective_from > todayIso() ? "Scheduled" : "Saved") : "Not configured"]);
+    });
+    const sheet = XLSX.utils.aoa_to_sheet(data);
+    sheet["!cols"] = [{wch:14},{wch:25},{wch:18},{wch:14},{wch:16},{wch:17},{wch:14},{wch:20},{wch:18},{wch:18},{wch:15},{wch:16}];
+    const book = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(book, sheet, "Salary Master");
+    XLSX.writeFile(book, "salary-master-" + todayIso() + ".xlsx");
+  }
   const baseRenderTablePage = renderTablePage;
   renderTablePage = function (page) {
     baseRenderTablePage(page);
@@ -4190,6 +4203,10 @@ dialog.sm-dialog::backdrop{background:rgba(31,32,26,.4);backdrop-filter:blur(5px
   });
   document.addEventListener("input",(event) => {
     if (event.target.id === "smSearch") refreshSalaryView();
+  });
+  document.addEventListener("click",(event) => {
+    if (state.page !== "payroll" || !event.target.closest("[data-sm-export]")) return;
+    try { exportSalaryMaster(); } catch (error) { alert(error.message || "Could not export salary details."); }
   });
   document.addEventListener("click",(event) => {
     if (saving && event.target.closest("[data-sm-close]")) {
