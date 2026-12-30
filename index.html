@@ -1311,10 +1311,10 @@ function renderTable(page, rows) {
       ${rows.map((row, index) => `
         <tr data-id="${row.id || ""}">
           <td>${index + 1}</td>
-          ${cols.map((col) => `<td>${fieldControl(col, col === "candidate" ? displayCandidateValue(row) : (row[col] ?? ""), tableCanEdit)}</td>`).join("")}
+          ${cols.map((col) => `<td>${fieldControl(col, col === "candidate" ? displayCandidateValue(row) : (page.table === "documents" ? documentCellValue(row, col) : (row[col] ?? "")), tableCanEdit && page.table !== "documents")}</td>`).join("")}
           <td class="row-actions">
             ${tableCanEdit
-              ? `${page.table === "documents" ? documentReminderActions(row) : ""}${saveButtonMarkup(page.table, row.id)}<button type="button" class="danger" data-delete="${row.id}">Delete</button>`
+              ? `${page.table === "documents" ? documentReminderActions(row) : saveButtonMarkup(page.table, row.id)}<button type="button" class="danger" data-delete="${row.id}">Delete</button>`
               : `<span class="view-only-pill">View only</span>`}
           </td>
         </tr>
@@ -1323,10 +1323,28 @@ function renderTable(page, rows) {
   `;
 }
 
+function documentBundle(row) {
+  return row?.document_details && typeof row.document_details === "object" ? row.document_details : {};
+}
+
+function documentCellValue(row, column) {
+  const bundle = documentBundle(row);
+  const entries = Object.values(bundle).filter((item) => item && typeof item === "object");
+  if (!entries.length) return row[column] ?? "";
+  if (column === "document_type") return Object.keys(bundle).join(", ");
+  const values = entries.map((item) => item[column]).filter((value) => value !== null && value !== undefined && String(value).trim());
+  return [...new Set(values.map(String))].join(" | ") || (row[column] ?? "");
+}
+
 function documentReminderActions(row) {
-  if (String(row.document_type || row.document || "").toLowerCase() === "picture") return `<div class="document-reminder-actions"><span class="view-only-pill">Not applicable</span></div>`;
-  const sent = row.reminder_status === "Sent" || row.reminder_sent_at;
-  return `<div class="document-reminder-actions"><button type="button" class="pill" data-copy-reminder="${row.id}">Copy message</button><button type="button" class="pill ${sent ? "saved" : ""}" data-reminder-sent="${row.id}">${sent ? "Reminder sent ✓" : "Reminder sent"}</button></div>`;
+  const entries = Object.entries(documentBundle(row));
+  if (!entries.length) entries.push([row.document_type || row.document || "Document", row]);
+  return `<div class="document-reminder-actions">${entries.map(([type, item]) => {
+    if (String(type).toLowerCase() === "picture") return `<span class="view-only-pill">Picture: no expiry</span>`;
+    const sent = item.reminder_status === "Sent" || item.reminder_sent_at;
+    const view = item.attachment_path ? `<button type="button" class="pill" data-view-document="${row.id}" data-document-type="${escapeHtml(type)}">View ${escapeHtml(type)}</button>` : "";
+    return `<span class="document-reminder-group"><strong>${escapeHtml(type)}</strong>${view}<button type="button" class="pill" data-copy-reminder="${row.id}" data-document-type="${escapeHtml(type)}">Copy message</button><button type="button" class="pill ${sent ? "saved" : ""}" data-reminder-sent="${row.id}" data-document-type="${escapeHtml(type)}">${sent ? "Reminder sent ✓" : "Reminder sent"}</button></span>`;
+  }).join("")}</div>`;
 }
 
 function saveButtonMarkup(table, id) {
@@ -1408,6 +1426,9 @@ function installDocumentFormStyles() {
     .document-form .document-file input { min-height: 42px; padding: 9px; }
     .document-form .document-file small { display: block; margin-top: 5px; color: #53675c; }
     .documents-table .document-reminder-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 180px; }
+    .documents-table .document-reminder-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; width: 100%; padding: 5px 0; border-bottom: 1px solid #365e4720; }
+    .documents-table .document-reminder-group:last-child { border-bottom: 0; }
+    .documents-table .document-reminder-group strong { width: 100%; color: #2b5544; font-size: 12px; }
     .documents-table .document-reminder-actions button { min-height: 32px; padding: 6px 9px; font-size: 12px; }
     @media (max-width: 900px) { .document-form, .document-form .document-type-panel { grid-template-columns: repeat(2, minmax(180px, 1fr)); } }
     @media (max-width: 620px) { .document-form, .document-form .document-type-panel { grid-template-columns: 1fr; } }
@@ -1419,6 +1440,12 @@ function documentEmployeeOptions(selected = "") {
   return visibleEmployeeOptions().map((item) => `<option value="${escapeHtml(item)}" ${String(selected) === item ? "selected" : ""}>${escapeHtml(item)}</option>`).join("");
 }
 
+function documentDetailsFor(employeeValue, type) {
+  const row = (state.rows.documents || []).find((item) => String(item.employee || "") === String(employeeValue || ""));
+  const details = row?.document_details && typeof row.document_details === "object" ? row.document_details : {};
+  return details[type] || {};
+}
+
 function documentFormMarkup() {
   installDocumentFormStyles();
   return `<div class="document-error-banner">Please check all details. Complete the highlighted fields before saving.</div>
@@ -1426,7 +1453,7 @@ function documentFormMarkup() {
     <label>Document Type<select id="documentType" data-field="document_type" required><option value="">Select document type</option>${options.document_type.map((item) => `<option>${item}</option>`).join("")}</select></label>
     <p class="document-help">Choose the document type to display its required fields.</p>
     <div id="documentTypePanel" class="document-type-panel document-wide"></div>
-    <label class="document-file">Attachment<input id="documentAttachment" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required><small>Attachment is required. PDF, JPG, JPEG and PNG are accepted.</small></label>
+    <label class="document-file">Attachment<input id="documentAttachment" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required><small>Attachment is required. PDF, JPG, JPEG and PNG are converted to a viewable JPEG of 250 KB or less.</small></label>
     <label>Status<select id="documentStatus" data-field="status"><option>Valid</option><option>Expiring Soon</option><option>Expired</option></select></label>
     <button type="submit">Add Document</button>`;
 }
@@ -1436,11 +1463,12 @@ function documentField(label, field, type = "text", value = "", required = true,
   return `<label>${label}<input data-doc-field="${field}" type="${type}" value="${safeValue}" ${required ? "required" : ""} ${extra}></label>`;
 }
 
-function renderDocumentTypeFields(form, type, existing = {}) {
+function renderDocumentTypeFields(form, type, existing = null) {
   const panel = form.querySelector("#documentTypePanel");
   if (!panel) return;
   panel.classList.remove("invalid");
   if (!type) { panel.innerHTML = `<div class="document-help">Select a document type to continue.</div>`; return; }
+  existing = existing || documentDetailsFor(form.querySelector("#documentEmployee")?.value, type);
   const field = (label, key, inputType = "text", required = true) => documentField(label, key, inputType, existing[key] || "", required);
   let html = "";
   if (type === "Passport") html = [field("Passport Number", "passport_number"), field("Date of Birth", "passport_date_of_birth", "date"), field("From Date", "from_date", "date"), field("Expiry Date", "expiry_date", "date"), field("Reminder Date", "reminder_date", "date")].join("");
@@ -1461,6 +1489,60 @@ function renderDocumentTypeFields(form, type, existing = {}) {
   const employee = (state.rows.employees || []).find((item) => employeeDisplay(item) === form.querySelector("#documentEmployee")?.value);
   const dob = form.querySelector('[data-doc-field="passport_date_of_birth"]');
   if (dob && employee?.date_of_birth && !dob.value) dob.value = String(employee.date_of_birth).slice(0, 10);
+}
+
+async function documentCanvas(file) {
+  const type = String(file.type || "").toLowerCase();
+  if (type === "application/pdf" || /\.pdf$/i.test(file.name || "")) {
+    if (!window.pdfjsLib) throw new Error("PDF conversion is not available. Please try again.");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const page = await pdf.getPage(1);
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: Math.min(1.6, 1800 / base.width) });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+    return canvas;
+  }
+  if (!(type === "image/jpeg" || type === "image/jpg" || type === "image/png" || /\.(jpe?g|png)$/i.test(file.name || ""))) throw new Error("Attach only a PDF, JPG, JPEG, or PNG file.");
+  return await new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => { const scale = Math.min(1, 1800 / Math.max(image.naturalWidth, image.naturalHeight)); const canvas = document.createElement("canvas"); canvas.width = Math.max(1, Math.round(image.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(image.naturalHeight * scale)); canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height); URL.revokeObjectURL(image.src); resolve(canvas); };
+    image.onerror = () => { URL.revokeObjectURL(image.src); reject(new Error("The selected image could not be read.")); };
+    image.src = URL.createObjectURL(file);
+  });
+}
+
+async function compressDocumentAttachment(file) {
+  const canvas = await documentCanvas(file);
+  let quality = 0.86;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (blob && blob.size <= 250 * 1024) return { blob, name: `${String(file.name || "document").replace(/\.[^.]+$/, "")}.jpg`, size: blob.size, mime: "image/jpeg" };
+    if (quality > 0.42) quality -= 0.07;
+    else { canvas.width = Math.max(480, Math.round(canvas.width * 0.82)); canvas.height = Math.max(480, Math.round(canvas.height * 0.82)); quality = 0.72; }
+  }
+  throw new Error("The attachment could not be compressed below 250 KB. Please choose a smaller file.");
+}
+
+async function ensureDocumentJpeg(row, type, detail) {
+  if (detail.attachment_mime === "image/jpeg" && /\.jpe?g$/i.test(detail.attachment_name || "")) return detail.attachment_path;
+  const signed = await client.storage.from("employee-documents").createSignedUrl(detail.attachment_path, 300);
+  if (signed.error) throw signed.error;
+  const response = await fetch(signed.data.signedUrl);
+  if (!response.ok) throw new Error("The stored document could not be opened.");
+  const source = await response.blob();
+  const compressed = await compressDocumentAttachment(new File([source], detail.attachment_name || "document.pdf", { type: source.type || detail.attachment_mime || "application/pdf" }));
+  const userId = state.session?.user?.id;
+  const path = `${userId}/${row.employee || "employee"}/${crypto.randomUUID()}-${compressed.name}`;
+  const upload = await client.storage.from("employee-documents").upload(path, compressed.blob, { contentType: "image/jpeg", upsert: false });
+  if (upload.error) throw upload.error;
+  const details = { ...documentBundle(row), [type]: { ...detail, attachment_path: path, attachment_name: compressed.name, attachment_size: compressed.size, attachment_mime: compressed.mime } };
+  await upsertRow("documents", { id: row.id, document_details: details, attachment_path: path, attachment_name: compressed.name, attachment_size: compressed.size, attachment_mime: compressed.mime });
+  await client.storage.from("employee-documents").remove([detail.attachment_path]);
+  return path;
 }
 
 function oneMonthBeforeDate(value) {
@@ -1723,15 +1805,18 @@ async function saveDocumentRecord(form) {
   if (!attachment) throw new Error("Please attach the required document.");
   const userId = state.session?.user?.id;
   if (!userId) throw new Error("Your session has expired. Please sign in again.");
-  const safeName = attachment.name.replace(/[^a-zA-Z0-9._-]+/g, "_");
+  const compressed = await compressDocumentAttachment(attachment);
+  const safeName = compressed.name.replace(/[^a-zA-Z0-9._-]+/g, "_");
   const path = `${userId}/${selectedEmployee.employee_id || selectedEmployee.id}/${crypto.randomUUID()}-${safeName}`;
-  const upload = await client.storage.from("employee-documents").upload(path, attachment, { contentType: attachment.type || "application/octet-stream", upsert: false });
+  const upload = await client.storage.from("employee-documents").upload(path, compressed.blob, { contentType: "image/jpeg", upsert: false });
   if (upload.error) throw upload.error;
-  row.attachment_path = path;
-  row.attachment_name = attachment.name;
-  row.attachment_size = attachment.size;
-  row.attachment_mime = attachment.type || "application/octet-stream";
-  const saved = await upsertRow("documents", row);
+  const existing = (state.rows.documents || []).find((item) => String(item.employee || "") === String(row.employee || ""));
+  const details = existing?.document_details && typeof existing.document_details === "object" ? { ...existing.document_details } : {};
+  const previous = details[row.document_type] || {};
+  details[row.document_type] = { ...previous, ...row, attachment_path: path, attachment_name: compressed.name, attachment_size: compressed.size, attachment_mime: compressed.mime };
+  const bundleRow = { ...row, id: existing?.id, document: "Employee Records", document_details: details, attachment_path: path, attachment_name: compressed.name, attachment_size: compressed.size, attachment_mime: compressed.mime };
+  const saved = await upsertRow("documents", bundleRow);
+  if (existing?.attachment_path && existing.attachment_path !== path) await client.storage.from("employee-documents").remove([existing.attachment_path]);
   if (row.document_type === "Passport" && row.passport_date_of_birth && String(selectedEmployee.date_of_birth || "").slice(0, 10) !== row.passport_date_of_birth) {
     const { error } = await client.from("employees").update({ date_of_birth: row.passport_date_of_birth }).eq("id", selectedEmployee.id);
     if (error) throw error;
@@ -1754,6 +1839,7 @@ document.addEventListener("click", async (event) => {
   const deleteLeaveButton = event.target.closest("[data-delete-leave]");
   const copyReminderButton = event.target.closest("[data-copy-reminder]");
   const reminderSentButton = event.target.closest("[data-reminder-sent]");
+  const viewDocumentButton = event.target.closest("[data-view-document]");
 
   try {
     if (accessButton) {
@@ -1771,8 +1857,9 @@ document.addEventListener("click", async (event) => {
       const row = (state.rows.documents || []).find((item) => String(item.id) === String(copyReminderButton.dataset.copyReminder));
       if (!row) throw new Error("Document record could not be found.");
       const employee = (state.rows.employees || []).find((item) => employeeDisplay(item) === row.employee);
-      const expiry = row.expiry_date ? new Date(`${row.expiry_date}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "the recorded expiry date";
-      const type = row.document_type || row.document || "document";
+      const type = copyReminderButton.dataset.documentType || row.document_type || row.document || "document";
+      const detail = documentBundle(row)[type] || row;
+      const expiry = detail.expiry_date ? new Date(`${detail.expiry_date}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "the recorded expiry date";
       const message = `Dear ${employee?.name || row.employee},\n\nThis is a reminder that your ${type} will expire on ${expiry}. Kindly submit the renewed document to the People & Culture Department before the expiry date.\n\nRegards,\nCiti Homes People & Culture`;
       await navigator.clipboard.writeText(message);
       copyReminderButton.textContent = "Copied ✓";
@@ -1783,10 +1870,27 @@ document.addEventListener("click", async (event) => {
       if (!canEditTable("documents")) throw new Error("You do not have permission to update document reminders.");
       const row = (state.rows.documents || []).find((item) => String(item.id) === String(reminderSentButton.dataset.reminderSent));
       if (!row) throw new Error("Document record could not be found.");
-      const updated = { id: row.id, reminder_status: "Sent", reminder_sent_at: new Date().toISOString(), reminder_sent_by: state.session?.user?.id || null };
+      const type = reminderSentButton.dataset.documentType || row.document_type || row.document || "document";
+      const details = { ...documentBundle(row) };
+      details[type] = { ...(details[type] || {}), reminder_status: "Sent", reminder_sent_at: new Date().toISOString(), reminder_sent_by: state.session?.user?.id || null };
+      const updated = { id: row.id, document_details: details, reminder_status: "Sent", reminder_sent_at: new Date().toISOString(), reminder_sent_by: state.session?.user?.id || null };
       await upsertRow("documents", updated);
       state.rows.documents = await fetchRows("documents");
       await showPage("documents");
+      return;
+    }
+    if (viewDocumentButton) {
+      if (!isSuperUser()) throw new Error("Only an administrator can view stored documents.");
+      const row = (state.rows.documents || []).find((item) => String(item.id) === String(viewDocumentButton.dataset.viewDocument));
+      const type = viewDocumentButton.dataset.documentType || row?.document_type;
+      const detail = row && documentBundle(row)[type];
+      if (!detail?.attachment_path) throw new Error("No attachment is available for this document.");
+      const popup = window.open("about:blank", "_blank");
+      const path = await ensureDocumentJpeg(row, type, detail);
+      const result = await client.storage.from("employee-documents").createSignedUrl(path, 300);
+      if (result.error) throw result.error;
+      if (popup) popup.location.href = result.data.signedUrl;
+      else window.open(result.data.signedUrl, "_blank", "noopener");
       return;
     }
     if (pageButton) await showPage(pageButton.dataset.page);
