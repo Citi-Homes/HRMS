@@ -165,7 +165,7 @@ const columns = {
   interview_evaluation: ["candidate", "position", "department", "interviewer_names", "interview_date", "technical_knowledge", "position_specific_skills", "relevant_experience", "problem_solving_ability", "teamwork", "communication_skills", "confidence_professionalism", "recommended_salary", "final_notice_period", "final_decision", "final_remarks"],
   joining_checklist: ["employee", "offer_letter", "passport_copy", "visa", "emirates_id", "medical", "contract", "insurance", "bank_details", "probation_status", "probation_completion_date", "probation_remarks", "completed_pct"],
   leave_management: ["employee", "leave_type", "start_date", "end_date", "requested_days", "accrued_to_date", "used", "remaining", "approval_status", "leave_settlement", "approved_by", "approved_at", "remarks"],
-  documents: ["employee", "document", "expiry_date", "reminder_date", "status"],
+  documents: ["employee", "document_type", "document_name", "passport_number", "visa_file_number", "visa_uid_number", "emirates_id_number", "from_date", "expiry_date", "reminder_date", "reminder_status", "attachment_name", "status", "remarks"],
   pantry: ["month", "item", "opening", "purchased", "used", "closing", "required_next_month", "cost"],
   utilities: ["utility", "vendor", "invoice_date", "due_date", "amount", "status", "reminder_sent"],
   inventory: ["item", "category", "quantity", "location", "responsible_person", "condition"],
@@ -179,6 +179,7 @@ const options = {
   final_decision: ["Strongly recommended", "Recommended", "Recommended with reservations", "On Hold", "Do not recommend"],
   employment_type: ["Employee", "Contract", "Temporary", "Intern"],
   religion: ["Islam", "Christianity", "Hinduism", "Buddhism", "Sikhism", "Judaism", "Jainism", "Baháʼí Faith", "Zoroastrianism", "Taoism", "Confucianism", "Shinto", "Rastafari", "Druze", "Yazidism", "Indigenous / Traditional", "No religion", "Atheist", "Agnostic", "Other", "Prefer not to say"],
+  document_type: ["Passport", "Visa", "Picture", "Emirates ID", "Others"],
   visa_status: ["Not Started", "Processing", "Issued", "Renewal", "On Hold", "Cancelled"],
   contract_status: ["Active", "Pending", "Expired", "Renewal"],
   reminder_sent: ["No", "Yes"],
@@ -1299,7 +1300,7 @@ function renderTable(page, rows) {
   const table = $("#dataTable");
   const cols = columns[page.table] || [];
   const tableCanEdit = canEditTable(page.table);
-  table.className = page.table === "recruitment" ? "compact-table recruitment-table" : "";
+  table.className = page.table === "recruitment" ? "compact-table recruitment-table" : (page.table === "documents" ? "compact-table documents-table" : "");
   if (!rows.length) {
     table.innerHTML = `<tbody><tr><td class="empty-state">No records found.</td></tr></tbody>`;
     return;
@@ -1313,13 +1314,19 @@ function renderTable(page, rows) {
           ${cols.map((col) => `<td>${fieldControl(col, col === "candidate" ? displayCandidateValue(row) : (row[col] ?? ""), tableCanEdit)}</td>`).join("")}
           <td class="row-actions">
             ${tableCanEdit
-              ? `${saveButtonMarkup(page.table, row.id)}<button type="button" class="danger" data-delete="${row.id}">Delete</button>`
+              ? `${page.table === "documents" ? documentReminderActions(row) : ""}${saveButtonMarkup(page.table, row.id)}<button type="button" class="danger" data-delete="${row.id}">Delete</button>`
               : `<span class="view-only-pill">View only</span>`}
           </td>
         </tr>
       `).join("")}
     </tbody>
   `;
+}
+
+function documentReminderActions(row) {
+  if (String(row.document_type || row.document || "").toLowerCase() === "picture") return `<div class="document-reminder-actions"><span class="view-only-pill">Not applicable</span></div>`;
+  const sent = row.reminder_status === "Sent" || row.reminder_sent_at;
+  return `<div class="document-reminder-actions"><button type="button" class="pill" data-copy-reminder="${row.id}">Copy message</button><button type="button" class="pill ${sent ? "saved" : ""}" data-reminder-sent="${row.id}">${sent ? "Reminder sent ✓" : "Reminder sent"}</button></div>`;
 }
 
 function saveButtonMarkup(table, id) {
@@ -1371,12 +1378,134 @@ function fieldControl(column, value, editable = canEdit()) {
   if (column === "candidate") {
     return `<input data-field="${column}" type="text" value="${safeValue}">`;
   }
+  if (column === "employee" && editable) {
+    const employeeOptions = visibleEmployeeOptions();
+    return `<select data-field="employee"><option value="">Select employee</option>${employeeOptions.map((item) => `<option ${String(value) === item ? "selected" : ""}>${escapeHtml(item)}</option>`).join("")}</select>`;
+  }
   if (options[column]) {
     const optionValues = options[column].includes(String(value)) || !value ? options[column] : [String(value), ...options[column]];
     return `<select data-field="${column}">${optionValues.map((item) => `<option ${String(value) === item ? "selected" : ""}>${item}</option>`).join("")}</select>`;
   }
   const type = column.includes("date") || column.includes("expiry") || column.includes("renewal") ? "date" : "text";
   return `<input data-field="${column}" type="${type}" value="${safeValue}">`;
+}
+
+function installDocumentFormStyles() {
+  if (document.getElementById("documentFormStyles")) return;
+  const style = document.createElement("style");
+  style.id = "documentFormStyles";
+  style.textContent = `
+    .document-form { grid-template-columns: repeat(3, minmax(190px, 1fr)); gap: 12px 16px; align-items: start; }
+    .document-form label { min-width: 0; }
+    .document-form .document-wide { grid-column: 1 / -1; }
+    .document-form .document-type-panel { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(190px, 1fr)); gap: 12px 16px; padding: 14px; border: 1px solid #ffffffb8; border-radius: 14px; background: linear-gradient(135deg,#ffffff8a,#f5faf74c); }
+    .document-form .document-type-panel.invalid { border-color: #c94f4f !important; box-shadow: 0 0 0 2px #c94f4f33, 0 8px 22px #a33a3a1f; }
+    .document-form input.invalid, .document-form select.invalid, .document-form textarea.invalid { border-color: #c94f4f !important; box-shadow: 0 0 0 2px #c94f4f22; }
+    .document-form .document-error-banner { display: none; grid-column: 1 / -1; padding: 10px 13px; border: 1px solid #e39a9a; border-radius: 10px; background: #fff0f0; color: #a52e2e; font-weight: 700; }
+    .document-form.has-errors .document-error-banner { display: block; }
+    .document-form .document-help { grid-column: 1 / -1; margin: -4px 0 0; color: #53675c; font-size: 13px; }
+    .document-form .document-file { grid-column: 1 / -1; }
+    .document-form .document-file input { min-height: 42px; padding: 9px; }
+    .document-form .document-file small { display: block; margin-top: 5px; color: #53675c; }
+    .documents-table .document-reminder-actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 180px; }
+    .documents-table .document-reminder-actions button { min-height: 32px; padding: 6px 9px; font-size: 12px; }
+    @media (max-width: 900px) { .document-form, .document-form .document-type-panel { grid-template-columns: repeat(2, minmax(180px, 1fr)); } }
+    @media (max-width: 620px) { .document-form, .document-form .document-type-panel { grid-template-columns: 1fr; } }
+  `;
+  document.head.appendChild(style);
+}
+
+function documentEmployeeOptions(selected = "") {
+  return visibleEmployeeOptions().map((item) => `<option value="${escapeHtml(item)}" ${String(selected) === item ? "selected" : ""}>${escapeHtml(item)}</option>`).join("");
+}
+
+function documentFormMarkup() {
+  installDocumentFormStyles();
+  return `<div class="document-error-banner">Please check all details. Complete the highlighted fields before saving.</div>
+    <label>Employee<select id="documentEmployee" data-field="employee" required><option value="">Select employee</option>${documentEmployeeOptions()}</select></label>
+    <label>Document Type<select id="documentType" data-field="document_type" required><option value="">Select document type</option>${options.document_type.map((item) => `<option>${item}</option>`).join("")}</select></label>
+    <p class="document-help">Choose the document type to display its required fields.</p>
+    <div id="documentTypePanel" class="document-type-panel document-wide"></div>
+    <label class="document-file">Attachment<input id="documentAttachment" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required><small>Attachment is required. PDF, JPG, JPEG and PNG are accepted.</small></label>
+    <label>Status<select id="documentStatus" data-field="status"><option>Valid</option><option>Expiring Soon</option><option>Expired</option></select></label>
+    <button type="submit">Add Document</button>`;
+}
+
+function documentField(label, field, type = "text", value = "", required = true, extra = "") {
+  const safeValue = escapeHtml(value || "");
+  return `<label>${label}<input data-doc-field="${field}" type="${type}" value="${safeValue}" ${required ? "required" : ""} ${extra}></label>`;
+}
+
+function renderDocumentTypeFields(form, type, existing = {}) {
+  const panel = form.querySelector("#documentTypePanel");
+  if (!panel) return;
+  panel.classList.remove("invalid");
+  if (!type) { panel.innerHTML = `<div class="document-help">Select a document type to continue.</div>`; return; }
+  const field = (label, key, inputType = "text", required = true) => documentField(label, key, inputType, existing[key] || "", required);
+  let html = "";
+  if (type === "Passport") html = [field("Passport Number", "passport_number"), field("Date of Birth", "passport_date_of_birth", "date"), field("From Date", "from_date", "date"), field("Expiry Date", "expiry_date", "date"), field("Reminder Date", "reminder_date", "date")].join("");
+  if (type === "Visa") html = [field("Visa File Number", "visa_file_number"), field("UID Number", "visa_uid_number"), field("From Date", "from_date", "date"), field("Expiry Date", "expiry_date", "date"), field("Reminder Date", "reminder_date", "date")].join("");
+  if (type === "Emirates ID") html = [field("Emirates ID Number", "emirates_id_number"), field("From Date", "from_date", "date"), field("Expiry Date", "expiry_date", "date"), field("Reminder Date", "reminder_date", "date")].join("");
+  if (type === "Picture") html = `<div class="document-help">Picture records do not have an expiry date or reminder date.</div>`;
+  if (type === "Others") html = [field("Document Name", "document_name"), field("From Date", "from_date", "date"), field("Expiry Date", "expiry_date", "date"), field("Reminder Date", "reminder_date", "date"), `<label class="document-wide">Remarks<textarea data-doc-field="remarks" required>${escapeHtml(existing.remarks || "")}</textarea></label>`].join("");
+  panel.innerHTML = html;
+  const expiry = form.querySelector('[data-doc-field="expiry_date"]');
+  const reminder = form.querySelector('[data-doc-field="reminder_date"]');
+  if (expiry && reminder) {
+    expiry.addEventListener("change", () => {
+      if (expiry.value) reminder.value = oneMonthBeforeDate(expiry.value);
+      updateDocumentStatus(form);
+    });
+    reminder.addEventListener("change", () => updateDocumentStatus(form));
+  }
+  const employee = (state.rows.employees || []).find((item) => employeeDisplay(item) === form.querySelector("#documentEmployee")?.value);
+  const dob = form.querySelector('[data-doc-field="passport_date_of_birth"]');
+  if (dob && employee?.date_of_birth && !dob.value) dob.value = String(employee.date_of_birth).slice(0, 10);
+}
+
+function oneMonthBeforeDate(value) {
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return "";
+  date.setMonth(date.getMonth() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function updateDocumentStatus(form) {
+  const type = form.querySelector("#documentType")?.value;
+  const expiry = form.querySelector('[data-doc-field="expiry_date"]')?.value;
+  const status = form.querySelector("#documentStatus");
+  if (!status) return;
+  if (type === "Picture" || !expiry) { status.value = "Valid"; return; }
+  const today = new Date().toISOString().slice(0, 10);
+  const reminder = form.querySelector('[data-doc-field="reminder_date"]')?.value;
+  status.value = expiry < today ? "Expired" : (reminder && reminder <= today ? "Expiring Soon" : "Valid");
+}
+
+function validateDocumentForm(form) {
+  form.querySelectorAll(".invalid").forEach((node) => node.classList.remove("invalid"));
+  form.classList.remove("has-errors");
+  const type = form.querySelector("#documentType")?.value;
+  const required = [form.querySelector("#documentEmployee"), form.querySelector("#documentType"), form.querySelector("#documentAttachment")];
+  if (type !== "Picture") required.push(form.querySelector('[data-doc-field="from_date"]'), form.querySelector('[data-doc-field="expiry_date"]'));
+  if (type === "Passport") required.push(form.querySelector('[data-doc-field="passport_number"]'), form.querySelector('[data-doc-field="passport_date_of_birth"]'));
+  if (type === "Visa") required.push(form.querySelector('[data-doc-field="visa_file_number"]'), form.querySelector('[data-doc-field="visa_uid_number"]'));
+  if (type === "Emirates ID") required.push(form.querySelector('[data-doc-field="emirates_id_number"]'));
+  if (type === "Others") required.push(form.querySelector('[data-doc-field="document_name"]'), form.querySelector('[data-doc-field="remarks"]'));
+  const missing = required.filter((node) => node && !String(node.value || "").trim());
+  const expiry = form.querySelector('[data-doc-field="expiry_date"]')?.value;
+  const from = form.querySelector('[data-doc-field="from_date"]')?.value;
+  if (from && expiry && expiry < from) missing.push(form.querySelector('[data-doc-field="expiry_date"]'));
+  missing.forEach((node) => node?.classList.add("invalid"));
+  if (missing.length || !type) {
+    form.classList.add("has-errors");
+    form.querySelector("#documentTypePanel")?.classList.add("invalid");
+    return null;
+  }
+  const row = { employee: form.querySelector("#documentEmployee").value, document_type: type, status: form.querySelector("#documentStatus").value };
+  form.querySelectorAll("[data-doc-field]").forEach((node) => { if (node.value.trim()) row[node.dataset.docField] = node.value.trim(); });
+  row.document = type === "Others" ? row.document_name : type;
+  row.reminder_status = type === "Picture" ? "Not Applicable" : "Pending";
+  return row;
 }
 
 function renderForm(page) {
@@ -1393,6 +1522,16 @@ function renderForm(page) {
     panel.hidden = true;
     return;
   }
+  if (page.table === "documents") {
+    panel.hidden = false;
+    panel.open = true;
+    summary.textContent = "Add document record";
+    $("#recordForm").className = "document-form";
+    $("#recordForm").innerHTML = documentFormMarkup();
+    renderDocumentTypeFields($("#recordForm"), "");
+    return;
+  }
+  $("#recordForm").className = "";
   const templateButton = page.table === "recruitment"
     ? `<button type="button" class="pill import-template-button" data-recruitment-template>Import Data Template</button>`
     : "";
@@ -1447,6 +1586,8 @@ async function showPage(key) {
   } else {
     if (page.table === "leave_management") {
       await loadTables(["leave_management", "employees", "joining_checklist"], { optional: true });
+    } else if (page.table === "documents") {
+      await loadTables(["documents", "employees"], { optional: true });
     } else {
       await ensurePageData(page);
     }
@@ -1573,6 +1714,31 @@ async function importTableFile(table, file) {
   return rows.length;
 }
 
+async function saveDocumentRecord(form) {
+  const row = validateDocumentForm(form);
+  if (!row) throw new Error("Please check all details. Complete the highlighted fields before saving.");
+  const selectedEmployee = (state.rows.employees || []).find((item) => employeeDisplay(item) === row.employee);
+  if (!selectedEmployee) throw new Error("Please select a valid employee.");
+  const attachment = form.querySelector("#documentAttachment")?.files?.[0];
+  if (!attachment) throw new Error("Please attach the required document.");
+  const userId = state.session?.user?.id;
+  if (!userId) throw new Error("Your session has expired. Please sign in again.");
+  const safeName = attachment.name.replace(/[^a-zA-Z0-9._-]+/g, "_");
+  const path = `${userId}/${selectedEmployee.employee_id || selectedEmployee.id}/${crypto.randomUUID()}-${safeName}`;
+  const upload = await client.storage.from("employee-documents").upload(path, attachment, { contentType: attachment.type || "application/octet-stream", upsert: false });
+  if (upload.error) throw upload.error;
+  row.attachment_path = path;
+  row.attachment_name = attachment.name;
+  row.attachment_size = attachment.size;
+  row.attachment_mime = attachment.type || "application/octet-stream";
+  const saved = await upsertRow("documents", row);
+  if (row.document_type === "Passport" && row.passport_date_of_birth && String(selectedEmployee.date_of_birth || "").slice(0, 10) !== row.passport_date_of_birth) {
+    const { error } = await client.from("employees").update({ date_of_birth: row.passport_date_of_birth }).eq("id", selectedEmployee.id);
+    if (error) throw error;
+  }
+  return saved;
+}
+
 document.addEventListener("click", async (event) => {
   const pageButton = event.target.closest("[data-page]");
   const filterButton = event.target.closest("[data-filter]");
@@ -1586,6 +1752,8 @@ document.addEventListener("click", async (event) => {
   const approveLeaveButton = event.target.closest("[data-approve-leave]");
   const rejectLeaveButton = event.target.closest("[data-reject-leave]");
   const deleteLeaveButton = event.target.closest("[data-delete-leave]");
+  const copyReminderButton = event.target.closest("[data-copy-reminder]");
+  const reminderSentButton = event.target.closest("[data-reminder-sent]");
 
   try {
     if (accessButton) {
@@ -1598,6 +1766,28 @@ document.addEventListener("click", async (event) => {
       await deleteRow("leave_management", deleteLeaveButton.dataset.deleteLeave);
       state.rows.leave_management = await fetchRows("leave_management");
       await showPage("leave_management");
+    }
+    if (copyReminderButton) {
+      const row = (state.rows.documents || []).find((item) => String(item.id) === String(copyReminderButton.dataset.copyReminder));
+      if (!row) throw new Error("Document record could not be found.");
+      const employee = (state.rows.employees || []).find((item) => employeeDisplay(item) === row.employee);
+      const expiry = row.expiry_date ? new Date(`${row.expiry_date}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" }) : "the recorded expiry date";
+      const type = row.document_type || row.document || "document";
+      const message = `Dear ${employee?.name || row.employee},\n\nThis is a reminder that your ${type} will expire on ${expiry}. Kindly submit the renewed document to the People & Culture Department before the expiry date.\n\nRegards,\nCiti Homes People & Culture`;
+      await navigator.clipboard.writeText(message);
+      copyReminderButton.textContent = "Copied ✓";
+      window.setTimeout(() => { copyReminderButton.textContent = "Copy message"; }, 1800);
+      return;
+    }
+    if (reminderSentButton) {
+      if (!canEditTable("documents")) throw new Error("You do not have permission to update document reminders.");
+      const row = (state.rows.documents || []).find((item) => String(item.id) === String(reminderSentButton.dataset.reminderSent));
+      if (!row) throw new Error("Document record could not be found.");
+      const updated = { id: row.id, reminder_status: "Sent", reminder_sent_at: new Date().toISOString(), reminder_sent_by: state.session?.user?.id || null };
+      await upsertRow("documents", updated);
+      state.rows.documents = await fetchRows("documents");
+      await showPage("documents");
+      return;
     }
     if (pageButton) await showPage(pageButton.dataset.page);
     if (filterButton) {
@@ -1705,6 +1895,24 @@ $("#recordForm").addEventListener("submit", async (event) => {
     }
     return;
   }
+  if (page.table === "documents") {
+    if (!canEditTable("documents")) throw new Error("You do not have permission to add documents.");
+    const submitButton = event.currentTarget.querySelector('[type="submit"]');
+    if (submitButton?.disabled) return;
+    if (submitButton) submitButton.disabled = true;
+    try {
+      await saveDocumentRecord(event.currentTarget);
+      state.rows.documents = await fetchRows("documents");
+      await showPage("documents");
+    } catch (error) {
+      const message = event.currentTarget.querySelector(".document-error-banner");
+      if (message) { message.textContent = error?.message || String(error); event.currentTarget.classList.add("has-errors"); }
+      else alert(error?.message || error);
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
+    return;
+  }
   if (page.table === "leave_management") {
     if (!canRequestLeave()) throw new Error("You do not have permission to submit leave requests.");
     const row = rowFromElement(event.currentTarget);
@@ -1764,6 +1972,17 @@ document.addEventListener("change", async (event) => {
   }
   if (event.target.matches('[data-existing-access-field="role"]')) {
     applyExistingAccessLevelDefaults(event.target.closest("tr"));
+    return;
+  }
+  if (event.target.id === "documentType") {
+    const form = event.target.closest("form");
+    renderDocumentTypeFields(form, event.target.value);
+    updateDocumentStatus(form);
+    return;
+  }
+  if (event.target.id === "documentEmployee") {
+    const form = event.target.closest("form");
+    if (form?.querySelector("#documentType")?.value) renderDocumentTypeFields(form, form.querySelector("#documentType").value);
     return;
   }
   if (event.target.id !== "recruitmentImportFile") return;
