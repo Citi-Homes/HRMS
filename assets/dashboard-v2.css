@@ -79,3 +79,57 @@ body.dashboard-mode button:focus-visible,body.dashboard-mode select:focus-visibl
 @media(max-width:700px){.dh-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.dh-heading{align-items:flex-start;flex-direction:column;gap:20px}.dh-period{display:flex;align-items:center;justify-content:space-between;text-align:left;width:100%;font-size:14px}.dh-period label{justify-content:flex-start;flex-wrap:wrap}.dh-period select{font-size:15px}.dh-payroll-grid{grid-template-columns:1fr}.dh-dashboard h1{font-size:30px!important}.dh-dashboard h3{font-size:20px!important}.dh-leave,.dh-attention,.dh-overview{padding:22px}.dh-metric>span:not(.dh-icon){font-size:15px}.dh-metric strong{font-size:38px}.dh-metric{min-height:145px}.dh-quick>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}body.dashboard-mode .dh-dashboard .dh-payroll-card{min-height:138px;padding:23px}.dh-payroll-card strong{font-size:25px}.dh-payroll-card .dh-icon{width:44px;height:44px}.dh-section-heading{align-items:flex-start}.dh-group-title h4{font-size:17px}}
 @media(max-width:480px){body.dashboard-mode #appView{padding:12px;gap:20px}body.dashboard-mode .nav-list{grid-template-columns:repeat(2,minmax(0,1fr))}body.dashboard-mode .nav-item{font-size:14px;min-height:48px}.dh-metric{padding:18px;grid-template-columns:minmax(0,1fr) 26px;gap:16px 5px}.dh-metric .dh-icon{height:26px;width:26px}.dh-metric>span:not(.dh-icon){font-size:14px}.dh-metrics{gap:12px}.dh-leave,.dh-attention,.dh-overview{padding:19px}.dh-section-heading{gap:8px;margin-bottom:18px}.dh-distribution{gap:18px}.dh-donut{width:105px;height:105px;padding:14px}.dh-donut strong{font-size:29px}.dh-donut small{font-size:11px}.dh-legend>span{font-size:14px;gap:7px}.dh-legend b{font-size:17px}.dh-probation p{font-size:13px}.dh-quick>div{grid-template-columns:1fr}body.dashboard-mode .dh-dashboard .dh-quick .dh-link{justify-content:flex-start;padding-left:20px}.dh-footnote{font-size:13px}}
 @media(prefers-reduced-motion:reduce){body.dashboard-mode *{transition:none!important;scroll-behavior:auto!important}body.dashboard-mode button:hover{transform:none}}
+
+/* Unified showroom sci-fi glass theme. Keep the signed-in shell on the same
+   furniture backdrop as the login screen instead of falling back to the old
+   blue/cream dashboard gradient. */
+body.hrms-showroom.dashboard-mode {
+  font-family: Quicksand, Inter, "Segoe UI", Arial, sans-serif !important;
+  background-color: #e9efeb !important;
+  color: #203a30 !important;
+}
+body.hrms-showroom.dashboard-mode::before {
+  background:
+    linear-gradient(115deg, #c6e2dfb8, #edf2e69e 54%, #f4e4c7a6),
+    var(--hrms-showroom-image) center 58% / cover no-repeat,
+    #e9efeb !important;
+  filter: none !important;
+  transform: none !important;
+}
+body.hrms-showroom.dashboard-mode::after {
+  background: linear-gradient(180deg, #f8fbf79c, transparent 45%, #e0efea34) !important;
+}
+body.hrms-showroom.dashboard-mode #appView {
+  background: transparent;
+}
+body.hrms-showroom.dashboard-mode .sidebar,
+body.hrms-showroom.dashboard-mode .dh-section,
+body.hrms-showroom.dashboard-mode .dh-metric,
+body.hrms-showroom.dashboard-mode .topbar {
+  border-color: #ffffffd9 !important;
+  box-shadow: inset 0 1px 0 #ffffffd9, 0 14px 34px #193f3530 !important;
+  backdrop-filter: blur(24px) saturate(155%);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+}
+body.hrms-showroom.dashboard-mode .sidebar {
+  background: linear-gradient(140deg, #ffffffd9, #f5faf7b8) !important;
+}
+body.hrms-showroom.dashboard-mode .topbar {
+  background: linear-gradient(120deg, #ffffff55, #f5faf72e) !important;
+}
+body.hrms-showroom.dashboard-mode .dh-section,
+body.hrms-showroom.dashboard-mode .dh-metric {
+  background: linear-gradient(135deg, #ffffffe0, #f5faf7b5) !important;
+}
+body.hrms-showroom.dashboard-mode .nav-item {
+  color: #284d40 !important;
+  text-shadow: 0 1px 0 #ffffff9c;
+}
+body.hrms-showroom.dashboard-mode .nav-item.active {
+  background: linear-gradient(125deg, #285f50, #4d9276) !important;
+  border-color: #d9fff0 !important;
+  box-shadow: inset 0 1px 0 #ffffff80, 0 0 18px #55c7a24a, 0 8px 18px #214d3d3b !important;
+}
+body.hrms-showroom.dashboard-mode .dh-payroll-card.is-pending {
+  box-shadow: inset 0 1px 0 #ffffff, 0 0 18px #5baff044, 0 10px 24px #345e7a24 !important;
+}
