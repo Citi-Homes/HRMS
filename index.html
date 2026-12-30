@@ -1999,6 +1999,13 @@ document.addEventListener("change", async (event) => {
   }
 });
 
+document.addEventListener("input", (event) => {
+  const form = event.target.closest(".document-form");
+  if (!form || !form.classList.contains("has-errors")) return;
+  const row = validateDocumentForm(form);
+  if (row) form.classList.remove("has-errors");
+});
+
 (async function boot() {
   if (!client) {
     $("#loginMessage").textContent = "Supabase anon key is required before going live.";
