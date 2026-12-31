@@ -1365,7 +1365,7 @@ function renderDocumentsTable(page, rows) {
     const reminders = [passport.reminder_date, visa.reminder_date, emirates.reminder_date].filter(Boolean).sort();
     const statuses = [passport.reminder_status, visa.reminder_status, emirates.reminder_status].filter(Boolean);
     const reminderStatus = statuses.length ? [...new Set(statuses)].join(" / ") : "Pending";
-    return `<tr data-id="${row.id || ""}"><td>${index + 1}</td><td>${escapeHtml(row.employee || "-")}</td><td>${escapeHtml(passport.passport_number || "-")}</td><td>${documentDate(passport.from_date)}</td><td>${documentDate(passport.expiry_date)}</td><td>${documentAttachmentButton(row, "Passport", "View JPEG")}</td><td>${escapeHtml(visa.visa_file_number || "-")}</td><td>${escapeHtml(visa.visa_uid_number || "-")}</td><td>${documentDate(visa.from_date)}</td><td>${documentDate(visa.expiry_date)}</td><td>${documentAttachmentButton(row, "Visa", "View JPEG")}</td><td>${escapeHtml(emirates.emirates_id_number || "-")}</td><td>${documentDate(emirates.from_date)}</td><td>${documentDate(emirates.expiry_date)}</td><td>${documentAttachmentButton(row, "Emirates ID", "View JPEG")}</td><td>${documentDate(reminders[0])}</td><td>${escapeHtml(reminderStatus)}</td><td>${escapeHtml(documentOverallStatus(row))}</td><td class="row-actions">${tableCanEdit ? `${documentReminderActions(row)}<button type="button" class="danger" data-delete="${row.id}">Delete</button>` : `<span class="view-only-pill">View only</span>`}</td></tr>`;
+    return `<tr data-id="${row.id || ""}"><td>${index + 1}</td><td>${escapeHtml(row.employee || "-")}</td><td>${escapeHtml(passport.passport_number || "-")}</td><td>${documentDate(passport.from_date)}</td><td>${documentDate(passport.expiry_date)}</td><td>${documentAttachmentButton(row, "Passport", "View")}</td><td>${escapeHtml(visa.visa_file_number || "-")}</td><td>${escapeHtml(visa.visa_uid_number || "-")}</td><td>${documentDate(visa.from_date)}</td><td>${documentDate(visa.expiry_date)}</td><td>${documentAttachmentButton(row, "Visa", "View")}</td><td>${escapeHtml(emirates.emirates_id_number || "-")}</td><td>${documentDate(emirates.from_date)}</td><td>${documentDate(emirates.expiry_date)}</td><td>${documentAttachmentButton(row, "Emirates ID", "View")}</td><td>${documentDate(reminders[0])}</td><td>${escapeHtml(reminderStatus)}</td><td>${escapeHtml(documentOverallStatus(row))}</td><td class="row-actions">${tableCanEdit ? `${documentReminderActions(row)}<button type="button" class="danger" data-delete="${row.id}">Delete</button>` : `<span class="view-only-pill">View only</span>`}</td></tr>`;
   }).join("")}</tbody>`;
 }
 
@@ -1474,9 +1474,10 @@ function installDocumentFormStyles() {
     .documents-table .document-reminder-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; width: 100%; padding: 5px 0; border-bottom: 1px solid #365e4720; }
     .documents-table .document-reminder-group:last-child { border-bottom: 0; }
     .documents-table .document-reminder-group strong { width: 100%; color: #2b5544; font-size: 12px; }
-    .documents-table { width: 1625px !important; min-width: 1625px !important; table-layout: fixed !important; }
+    .documents-table { width: 1625px !important; min-width: 1625px !important; max-width: none !important; table-layout: fixed !important; }
     .documents-table th, .documents-table td { padding: 7px 5px !important; font-size: 11px !important; line-height: 1.2 !important; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
     .documents-table th { font-size: 10px !important; letter-spacing: .03em; }
+    .documents-table :is(th,td) { min-width: 0 !important; max-width: none !important; }
     .documents-table :is(th,td):nth-child(1) { width: 35px !important; }
     .documents-table :is(th,td):nth-child(2) { width: 120px !important; }
     .documents-table :is(th,td):nth-child(3) { width: 95px !important; }
@@ -1489,10 +1490,11 @@ function installDocumentFormStyles() {
     .documents-table :is(th,td):nth-child(19) { width: 170px !important; }
     .documents-table .document-attachment-button { min-height: 28px; padding: 5px 6px; font-size: 11px; white-space: nowrap; }
     .documents-table .documents-no-attachment { color: #8a6b6b; font-size: 11px; }
-    .documents-table .document-reminder-actions { min-width: 0; gap: 4px; }
-    .documents-table .document-reminder-group { gap: 4px; padding: 3px 0; }
+    .documents-table .row-actions { display: flex !important; flex-direction: column !important; align-items: flex-start !important; gap: 3px !important; }
+    .documents-table .document-reminder-actions { min-width: 0; gap: 3px; width: auto !important; }
+    .documents-table .document-reminder-group { width: auto !important; gap: 3px; padding: 3px 0; }
     .documents-table .document-reminder-group strong { font-size: 10px; }
-    .documents-table .document-reminder-group .pill { min-height: 26px; padding: 4px 6px; font-size: 10px; white-space: nowrap; }
+    .documents-table .document-reminder-group .pill { width: auto !important; min-width: 0 !important; min-height: 24px; padding: 3px 5px; font-size: 10px; white-space: nowrap; }
     .documents-table .document-reminder-actions button { min-height: 32px; padding: 6px 9px; font-size: 12px; }
     @media (max-width: 900px) { .document-form, .document-form .document-type-panel { grid-template-columns: repeat(2, minmax(180px, 1fr)); } }
     @media (max-width: 620px) { .document-form, .document-form .document-type-panel { grid-template-columns: 1fr; } }
@@ -1950,7 +1952,12 @@ document.addEventListener("click", async (event) => {
       const detail = row && documentBundle(row)[type];
       if (!detail?.attachment_path) throw new Error("No attachment is available for this document.");
       const popup = window.open("about:blank", "_blank");
-      const path = await ensureDocumentJpeg(row, type, detail);
+      let path = detail.attachment_path;
+      try {
+        path = await ensureDocumentJpeg(row, type, detail);
+      } catch (conversionError) {
+        console.warn("JPEG conversion failed; opening the stored attachment instead", conversionError);
+      }
       const result = await client.storage.from("employee-documents").createSignedUrl(path, 300);
       if (result.error) throw result.error;
       if (popup) popup.location.href = result.data.signedUrl;
