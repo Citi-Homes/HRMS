@@ -1474,27 +1474,29 @@ function installDocumentFormStyles() {
     .documents-table .document-reminder-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; width: 100%; padding: 5px 0; border-bottom: 1px solid #365e4720; }
     .documents-table .document-reminder-group:last-child { border-bottom: 0; }
     .documents-table .document-reminder-group strong { width: 100%; color: #2b5544; font-size: 12px; }
-    .documents-table { width: 1625px !important; min-width: 1625px !important; max-width: none !important; table-layout: fixed !important; }
+    .documents-table { width: 2180px !important; min-width: 2180px !important; max-width: none !important; table-layout: fixed !important; }
     .documents-table th, .documents-table td { padding: 7px 5px !important; font-size: 11px !important; line-height: 1.2 !important; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
     .documents-table th { font-size: 10px !important; letter-spacing: .03em; }
     .documents-table :is(th,td) { min-width: 0 !important; max-width: none !important; }
-    .documents-table :is(th,td):nth-child(1) { width: 35px !important; }
-    .documents-table :is(th,td):nth-child(2) { width: 120px !important; }
-    .documents-table :is(th,td):nth-child(3) { width: 95px !important; }
-    .documents-table :is(th,td):nth-child(4), .documents-table :is(th,td):nth-child(5), .documents-table :is(th,td):nth-child(9), .documents-table :is(th,td):nth-child(10), .documents-table :is(th,td):nth-child(13), .documents-table :is(th,td):nth-child(14), .documents-table :is(th,td):nth-child(16) { width: 70px !important; }
-    .documents-table :is(th,td):nth-child(6), .documents-table :is(th,td):nth-child(11), .documents-table :is(th,td):nth-child(15) { width: 80px !important; }
-    .documents-table :is(th,td):nth-child(7) { width: 90px !important; }
-    .documents-table :is(th,td):nth-child(8) { width: 80px !important; }
-    .documents-table :is(th,td):nth-child(12) { width: 105px !important; }
-    .documents-table :is(th,td):nth-child(17), .documents-table :is(th,td):nth-child(18) { width: 90px !important; }
-    .documents-table :is(th,td):nth-child(19) { width: 170px !important; }
-    .documents-table .document-attachment-button { min-height: 28px; padding: 5px 6px; font-size: 11px; white-space: nowrap; }
+    .documents-table :is(th,td):nth-child(1) { width: 45px !important; }
+    .documents-table :is(th,td):nth-child(2) { width: 170px !important; }
+    .documents-table :is(th,td):nth-child(3) { width: 130px !important; }
+    .documents-table :is(th,td):nth-child(4), .documents-table :is(th,td):nth-child(5), .documents-table :is(th,td):nth-child(9), .documents-table :is(th,td):nth-child(10), .documents-table :is(th,td):nth-child(13), .documents-table :is(th,td):nth-child(14) { width: 90px !important; }
+    .documents-table :is(th,td):nth-child(6), .documents-table :is(th,td):nth-child(11), .documents-table :is(th,td):nth-child(15) { width: 95px !important; }
+    .documents-table :is(th,td):nth-child(7) { width: 150px !important; }
+    .documents-table :is(th,td):nth-child(8) { width: 170px !important; }
+    .documents-table :is(th,td):nth-child(12) { width: 160px !important; }
+    .documents-table :is(th,td):nth-child(16) { width: 100px !important; }
+    .documents-table :is(th,td):nth-child(17) { width: 110px !important; }
+    .documents-table :is(th,td):nth-child(18) { width: 100px !important; }
+    .documents-table :is(th,td):nth-child(19) { width: 220px !important; }
+    .documents-table .document-attachment-button, .documents-table .document-reminder-group .pill, .documents-table .row-actions > .danger { display: inline-flex !important; align-items: center !important; justify-content: center !important; width: 86px !important; min-width: 86px !important; max-width: 86px !important; height: 25px !important; min-height: 25px !important; max-height: 25px !important; padding: 0 4px !important; border-radius: 999px !important; font-size: 10px !important; line-height: 1 !important; white-space: nowrap !important; box-sizing: border-box !important; }
     .documents-table .documents-no-attachment { color: #8a6b6b; font-size: 11px; }
     .documents-table .row-actions { display: flex !important; flex-direction: column !important; align-items: flex-start !important; gap: 3px !important; }
     .documents-table .document-reminder-actions { min-width: 0; gap: 3px; width: auto !important; }
     .documents-table .document-reminder-group { width: auto !important; gap: 3px; padding: 3px 0; }
     .documents-table .document-reminder-group strong { font-size: 10px; }
-    .documents-table .document-reminder-group .pill { width: auto !important; min-width: 0 !important; min-height: 24px; padding: 3px 5px; font-size: 10px; white-space: nowrap; }
+    .documents-table .document-reminder-group .pill { margin: 0 !important; }
     .documents-table .document-reminder-actions button { min-height: 32px; padding: 6px 9px; font-size: 12px; }
     @media (max-width: 900px) { .document-form, .document-form .document-type-panel { grid-template-columns: repeat(2, minmax(180px, 1fr)); } }
     @media (max-width: 620px) { .document-form, .document-form .document-type-panel { grid-template-columns: 1fr; } }
