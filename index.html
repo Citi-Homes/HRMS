@@ -1297,6 +1297,10 @@ function renderTablePage(page) {
 }
 
 function renderTable(page, rows) {
+  if (page.table === "documents") {
+    renderDocumentsTable(page, rows);
+    return;
+  }
   const table = $("#dataTable");
   const cols = columns[page.table] || [];
   const tableCanEdit = canEditTable(page.table);
@@ -1321,6 +1325,48 @@ function renderTable(page, rows) {
       `).join("")}
     </tbody>
   `;
+}
+
+function documentDate(value) {
+  if (!value) return "-";
+  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function documentAttachmentButton(row, type, label) {
+  const detail = documentBundle(row)[type];
+  if (!detail?.attachment_path) return `<span class="documents-no-attachment">No attachment</span>`;
+  return `<button type="button" class="pill document-attachment-button" data-view-document="${row.id}" data-document-type="${escapeHtml(type)}">${label}</button>`;
+}
+
+function documentOverallStatus(row) {
+  const bundle = documentBundle(row);
+  const details = [bundle.Passport, bundle.Visa, bundle["Emirates ID"]].filter(Boolean);
+  if (!details.length) return row.status || "Missing Documents";
+  if (details.some((item) => item.expiry_date && String(item.expiry_date).slice(0, 10) < new Date().toISOString().slice(0, 10))) return "Expired";
+  if (details.some((item) => item.reminder_date && String(item.reminder_date).slice(0, 10) <= new Date().toISOString().slice(0, 10))) return "Expiring Soon";
+  if (details.some((item) => !item.attachment_path)) return "Missing Documents";
+  return "Valid";
+}
+
+function renderDocumentsTable(page, rows) {
+  const table = $("#dataTable");
+  const tableCanEdit = canEditTable(page.table);
+  table.className = "compact-table documents-table";
+  if (!rows.length) {
+    table.innerHTML = `<tbody><tr><td class="empty-state">No records found.</td></tr></tbody>`;
+    return;
+  }
+  table.innerHTML = `<thead><tr><th>Sr. No</th><th>Employee</th><th>Passport Number</th><th>From Date</th><th>Expiry Date</th><th>Passport Copy</th><th>Visa Number</th><th>UID Number</th><th>From Date</th><th>Expiry Date</th><th>Visa Copy</th><th>Emirates ID Number</th><th>From Date</th><th>Expiry Date</th><th>Emirates ID Copy</th><th>Reminder Date</th><th>Reminder Status</th><th>Overall Status</th><th>Actions</th></tr></thead><tbody>${rows.map((row, index) => {
+    const bundle = documentBundle(row);
+    const passport = bundle.Passport || {};
+    const visa = bundle.Visa || {};
+    const emirates = bundle["Emirates ID"] || {};
+    const reminders = [passport.reminder_date, visa.reminder_date, emirates.reminder_date].filter(Boolean).sort();
+    const statuses = [passport.reminder_status, visa.reminder_status, emirates.reminder_status].filter(Boolean);
+    const reminderStatus = statuses.length ? [...new Set(statuses)].join(" / ") : "Pending";
+    return `<tr data-id="${row.id || ""}"><td>${index + 1}</td><td>${escapeHtml(row.employee || "-")}</td><td>${escapeHtml(passport.passport_number || "-")}</td><td>${documentDate(passport.from_date)}</td><td>${documentDate(passport.expiry_date)}</td><td>${documentAttachmentButton(row, "Passport", "View JPEG")}</td><td>${escapeHtml(visa.visa_file_number || "-")}</td><td>${escapeHtml(visa.visa_uid_number || "-")}</td><td>${documentDate(visa.from_date)}</td><td>${documentDate(visa.expiry_date)}</td><td>${documentAttachmentButton(row, "Visa", "View JPEG")}</td><td>${escapeHtml(emirates.emirates_id_number || "-")}</td><td>${documentDate(emirates.from_date)}</td><td>${documentDate(emirates.expiry_date)}</td><td>${documentAttachmentButton(row, "Emirates ID", "View JPEG")}</td><td>${documentDate(reminders[0])}</td><td>${escapeHtml(reminderStatus)}</td><td>${escapeHtml(documentOverallStatus(row))}</td><td class="row-actions">${tableCanEdit ? `${documentReminderActions(row)}<button type="button" class="danger" data-delete="${row.id}">Delete</button>` : `<span class="view-only-pill">View only</span>`}</td></tr>`;
+  }).join("")}</tbody>`;
 }
 
 function documentBundle(row) {
@@ -1429,6 +1475,18 @@ function installDocumentFormStyles() {
     .documents-table .document-reminder-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; width: 100%; padding: 5px 0; border-bottom: 1px solid #365e4720; }
     .documents-table .document-reminder-group:last-child { border-bottom: 0; }
     .documents-table .document-reminder-group strong { width: 100%; color: #2b5544; font-size: 12px; }
+    .documents-table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; }
+    .documents-table th, .documents-table td { padding: 8px 6px !important; font-size: 12px !important; line-height: 1.25 !important; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+    .documents-table th { font-size: 10px !important; letter-spacing: .03em; }
+    .documents-table td:nth-child(1) { width: 3%; }
+    .documents-table td:nth-child(2) { width: 10%; }
+    .documents-table td:nth-child(3), .documents-table td:nth-child(7), .documents-table td:nth-child(8), .documents-table td:nth-child(12) { width: 8%; }
+    .documents-table td:nth-child(4), .documents-table td:nth-child(5), .documents-table td:nth-child(9), .documents-table td:nth-child(10), .documents-table td:nth-child(13), .documents-table td:nth-child(14), .documents-table td:nth-child(16) { width: 6%; }
+    .documents-table td:nth-child(6), .documents-table td:nth-child(11), .documents-table td:nth-child(15) { width: 7%; }
+    .documents-table td:nth-child(17), .documents-table td:nth-child(18) { width: 7%; }
+    .documents-table td:nth-child(19) { width: 12%; }
+    .documents-table .document-attachment-button { min-height: 28px; padding: 5px 6px; font-size: 11px; white-space: nowrap; }
+    .documents-table .documents-no-attachment { color: #8a6b6b; font-size: 11px; }
     .documents-table .document-reminder-actions button { min-height: 32px; padding: 6px 9px; font-size: 12px; }
     @media (max-width: 900px) { .document-form, .document-form .document-type-panel { grid-template-columns: repeat(2, minmax(180px, 1fr)); } }
     @media (max-width: 620px) { .document-form, .document-form .document-type-panel { grid-template-columns: 1fr; } }
