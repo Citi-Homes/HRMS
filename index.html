@@ -1388,8 +1388,7 @@ function documentReminderActions(row) {
   return `<div class="document-reminder-actions">${entries.map(([type, item]) => {
     if (String(type).toLowerCase() === "picture") return `<span class="view-only-pill">Picture: no expiry</span>`;
     const sent = item.reminder_status === "Sent" || item.reminder_sent_at;
-    const view = item.attachment_path ? `<button type="button" class="pill" data-view-document="${row.id}" data-document-type="${escapeHtml(type)}">View ${escapeHtml(type)}</button>` : "";
-    return `<span class="document-reminder-group"><strong>${escapeHtml(type)}</strong>${view}<button type="button" class="pill" data-copy-reminder="${row.id}" data-document-type="${escapeHtml(type)}">Copy message</button><button type="button" class="pill ${sent ? "saved" : ""}" data-reminder-sent="${row.id}" data-document-type="${escapeHtml(type)}">${sent ? "Reminder sent ✓" : "Reminder sent"}</button></span>`;
+    return `<span class="document-reminder-group"><strong>${escapeHtml(type)}</strong><button type="button" class="pill" data-copy-reminder="${row.id}" data-document-type="${escapeHtml(type)}">Copy message</button><button type="button" class="pill ${sent ? "saved" : ""}" data-reminder-sent="${row.id}" data-document-type="${escapeHtml(type)}">${sent ? "Reminder sent ✓" : "Reminder sent"}</button></span>`;
   }).join("")}</div>`;
 }
 
@@ -1475,18 +1474,25 @@ function installDocumentFormStyles() {
     .documents-table .document-reminder-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; width: 100%; padding: 5px 0; border-bottom: 1px solid #365e4720; }
     .documents-table .document-reminder-group:last-child { border-bottom: 0; }
     .documents-table .document-reminder-group strong { width: 100%; color: #2b5544; font-size: 12px; }
-    .documents-table { width: 100% !important; min-width: 0 !important; table-layout: fixed !important; }
-    .documents-table th, .documents-table td { padding: 8px 6px !important; font-size: 12px !important; line-height: 1.25 !important; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
+    .documents-table { width: 1625px !important; min-width: 1625px !important; table-layout: fixed !important; }
+    .documents-table th, .documents-table td { padding: 7px 5px !important; font-size: 11px !important; line-height: 1.2 !important; vertical-align: middle; white-space: normal; overflow-wrap: anywhere; }
     .documents-table th { font-size: 10px !important; letter-spacing: .03em; }
-    .documents-table td:nth-child(1) { width: 3%; }
-    .documents-table td:nth-child(2) { width: 10%; }
-    .documents-table td:nth-child(3), .documents-table td:nth-child(7), .documents-table td:nth-child(8), .documents-table td:nth-child(12) { width: 8%; }
-    .documents-table td:nth-child(4), .documents-table td:nth-child(5), .documents-table td:nth-child(9), .documents-table td:nth-child(10), .documents-table td:nth-child(13), .documents-table td:nth-child(14), .documents-table td:nth-child(16) { width: 6%; }
-    .documents-table td:nth-child(6), .documents-table td:nth-child(11), .documents-table td:nth-child(15) { width: 7%; }
-    .documents-table td:nth-child(17), .documents-table td:nth-child(18) { width: 7%; }
-    .documents-table td:nth-child(19) { width: 12%; }
+    .documents-table :is(th,td):nth-child(1) { width: 35px !important; }
+    .documents-table :is(th,td):nth-child(2) { width: 120px !important; }
+    .documents-table :is(th,td):nth-child(3) { width: 95px !important; }
+    .documents-table :is(th,td):nth-child(4), .documents-table :is(th,td):nth-child(5), .documents-table :is(th,td):nth-child(9), .documents-table :is(th,td):nth-child(10), .documents-table :is(th,td):nth-child(13), .documents-table :is(th,td):nth-child(14), .documents-table :is(th,td):nth-child(16) { width: 70px !important; }
+    .documents-table :is(th,td):nth-child(6), .documents-table :is(th,td):nth-child(11), .documents-table :is(th,td):nth-child(15) { width: 80px !important; }
+    .documents-table :is(th,td):nth-child(7) { width: 90px !important; }
+    .documents-table :is(th,td):nth-child(8) { width: 80px !important; }
+    .documents-table :is(th,td):nth-child(12) { width: 105px !important; }
+    .documents-table :is(th,td):nth-child(17), .documents-table :is(th,td):nth-child(18) { width: 90px !important; }
+    .documents-table :is(th,td):nth-child(19) { width: 170px !important; }
     .documents-table .document-attachment-button { min-height: 28px; padding: 5px 6px; font-size: 11px; white-space: nowrap; }
     .documents-table .documents-no-attachment { color: #8a6b6b; font-size: 11px; }
+    .documents-table .document-reminder-actions { min-width: 0; gap: 4px; }
+    .documents-table .document-reminder-group { gap: 4px; padding: 3px 0; }
+    .documents-table .document-reminder-group strong { font-size: 10px; }
+    .documents-table .document-reminder-group .pill { min-height: 26px; padding: 4px 6px; font-size: 10px; white-space: nowrap; }
     .documents-table .document-reminder-actions button { min-height: 32px; padding: 6px 9px; font-size: 12px; }
     @media (max-width: 900px) { .document-form, .document-form .document-type-panel { grid-template-columns: repeat(2, minmax(180px, 1fr)); } }
     @media (max-width: 620px) { .document-form, .document-form .document-type-panel { grid-template-columns: 1fr; } }
